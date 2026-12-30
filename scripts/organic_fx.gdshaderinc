@@ -32,10 +32,10 @@ void fragment(){
         ALPHA=(core+streak)*pow(1.0-progress,2.8)*tint.a;
     }else if(mode>4.5 && mode<5.5){ // Pressure ring: thin leading edge, faint trailing haze.
         float q=length(p);
-        float lead=exp(-pow((q-0.86)*26.0,2.0));
+        float lead=exp(-pow((q-0.86)*(q>0.86?26.0:11.0),2.0))*smoothstep(0.18,0.70,n);
         float haze=smoothstep(0.35,0.86,q)*(1.0-smoothstep(0.86,0.93,q))*0.22;
         ALBEDO=mix(tint.rgb,vec3(1.0),lead*0.4);
-        ALPHA=(lead*0.55+haze*(0.6+n*0.6))*pow(1.0-progress,1.6)*tint.a;
+        ALPHA=(lead*0.42+haze*(0.6+n*0.6))*pow(1.0-progress,1.6)*tint.a;
     }else{ // Soft spark/arc strip, with a narrow hot center.
         float edge=exp(-p.x*p.x*12.0)*(1.0-smoothstep(0.65,1.0,abs(p.y)));
         ALBEDO=mix(tint.rgb,vec3(0.87,0.96,1.0),exp(-p.x*p.x*130.0)*0.8);

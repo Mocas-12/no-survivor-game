@@ -19,16 +19,14 @@ static func commit(w,pos: Vector3,amount: float) -> void:
 func _ready() -> void:
 	add_to_group("reaction_fields")
 	visual=MeshInstance3D.new()
-	var mesh:=SphereMesh.new()
-	mesh.radius=85
-	mesh.height=14
-	mesh.radial_segments=24
-	mesh.rings=8
+	var mesh:=QuadMesh.new()
+	mesh.size=Vector2(230,230)
 	visual.mesh=mesh
-	var mat:=StandardMaterial3D.new()
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color=Color(.55,.77,.88,.08)
+	visual.position.z=6
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://scripts/steam_field.gdshader")
+	mat.set_shader_parameter("turbulence",preload("res://assets/vfx/turbulence.png"))
+	mat.set_shader_parameter("clock",randf()*20)
 	visual.material_override=mat
 	add_child(visual)
 	visual.visible=not world.reduce_fx
@@ -41,7 +39,11 @@ func _process(dt: float) -> void:
 	if lifetime<=0:
 		queue_free()
 		return
-	visual.scale=Vector3.ONE*(.9+sin(lifetime*4)*.06)
+	# Billows outward as it cools, then thins away.
+	var gone:=1.0-lifetime/2.0
+	visual.scale=Vector3.ONE*lerpf(.72,1.12,sqrt(maxf(gone,0)))
+	visual.material_override.set_shader_parameter("clock",gone*2.4)
+	visual.material_override.set_shader_parameter("strength",smoothstep(0,.12,gone)*(1.0-smoothstep(.55,1.0,gone)))
 	tick-=dt
 	if tick>0: return
 	tick=.5

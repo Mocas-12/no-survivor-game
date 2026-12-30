@@ -52,6 +52,13 @@ var hit_flash := 0.0
 var autopilot := false             # 无头平衡测试钩子（tools/balance_test.gd）：接管移动，默认关闭
 var autopilot_target := Vector3.ZERO
 
+# Flight dynamics: thrust with inertia, and a sprung airframe that banks, overshoots and settles.
+var velocity_now := Vector3.ZERO
+var tilt := Vector3.ZERO
+var tilt_speed := Vector3.ZERO
+var jolt := Vector3.ZERO
+var jolt_speed := Vector3.ZERO
+
 var glow_t := 0.0                   # 呼吸灯计时
 var _glow_mat: StandardMaterial3D = null
 
@@ -104,41 +111,55 @@ func _input(event):
 # 受击：机体短促闪白，配合无敌帧提示
 func flash_hit():
 	hit_flash = 1.0
+	jolt_speed += Vector3(randf_range(-90, 90), -170, 0)
+	tilt_speed += Vector3(randf_range(-2, 2), randf_range(-1, 1) * 7.0, randf_range(-1, 1) * 2.4)
+
+func _thrust(wanted: Vector3, power: float, delta: float) -> void:
+	velocity_now = velocity_now.move_toward(wanted, power * delta)
+	position += velocity_now * delta
+
+## Attitude comes from the motion that really happened, so every control scheme feels the same.
+func _fly_airframe(before: Vector3, top: float, delta: float) -> void:
+	var step := clampf(delta, 0.001, 0.033)
+	var moved: Vector3 = (position - before) / maxf(delta, 0.001)
+	if autopilot or position.x <= -550.0 or position.x >= 550.0 or position.y <= -298.0 or position.y >= 298.0: velocity_now = moved.limit_length(follow_speed)
+	var pace := Vector2(clampf(moved.x / top, -1.3, 1.3), clampf(moved.y / top, -1.3, 1.3))
+	var goal := Vector3(-pace.y * 0.13, pace.x * 0.40, -pace.x * 0.14)
+	tilt_speed += ((goal - tilt) * 150.0 - tilt_speed * 14.0) * step
+	tilt += tilt_speed * step
+	jolt_speed += (-jolt * 260.0 - jolt_speed * 19.0) * step
+	jolt = (jolt + jolt_speed * step).limit_length(16.0)
+	if model:
+		model.rotation = tilt
+		model.position = jolt
 
 func _physics_process(delta):
 	var steer := _steer_vector()
 	if steer != Vector2.ZERO: steer_mode = "keys"
 	# 移动（游戏平面：x 左右、y 上下、z 恒 0）
 	var m = get_viewport().get_mouse_position()
+	var before := position
+	var top: float = speed * 1.9
 	if autopilot:
 		# 平衡测试的自动驾驶：与鼠标同速飞向目标点
 		position = position.move_toward(autopilot_target, follow_speed * delta)
 	elif steer_mode == "keys":
-		position += Vector3(steer.x, -steer.y, 0.0) * speed * 1.9 * delta
+		_thrust(Vector3(steer.x, -steer.y, 0.0) * top, top / 0.085, delta)
 	elif use_touch:
 		# 手机端移速加成 1.9x（≈760px/s）：旧值 1.25x 只有桌面鼠标跟随 1300px/s 的 38%，
 		# 同屏弹幕下实质更难；手感以真机复核为准（评估结论：平台机动性对等化）
-		position += Vector3(touch_move.x, -touch_move.y, 0.0) * speed * 1.9 * delta
+		_thrust(Vector3(touch_move.x, -touch_move.y, 0.0) * top, top / 0.085, delta)
 	else:
 		# 画布 1 像素 = 战场 1 单位；宽屏时以真实画面中心为原点
 		var half: Vector2 = get_viewport().get_visible_rect().size * 0.5
 		var target := Vector3(m.x - half.x, half.y - m.y, 0.0)
-		position = position.move_toward(target, follow_speed * delta)
+		# Full speed toward the pointer, easing off over the last few units instead of stopping dead.
+		var gap: Vector3 = target - position
+		_thrust(gap.limit_length(follow_speed / 24.0) * 24.0, follow_speed / 0.045, delta)
+		if gap.length() < velocity_now.length() * delta: position = target
 	position.x = clampf(position.x, -550.0, 550.0)
 	position.y = clampf(position.y, -298.0, 298.0)
-	# 转向时轻微侧倾（3D 姿态细节）
-	if model:
-		var bank := 0.0
-		if autopilot:
-			bank = clampf((autopilot_target.x - position.x) * 0.0015, -0.3, 0.3)
-		elif steer_mode == "keys":
-			bank = -steer.x * 0.3
-		elif use_touch:
-			bank = -touch_move.x * 0.3
-		else:
-			bank = clampf((m.x - get_viewport().get_visible_rect().size.x * 0.5 - position.x) * 0.0015, -0.3, 0.3)
-		model.rotation.z = lerpf(model.rotation.z, bank, minf(10.0 * delta, 1.0))
-		model.rotation.y=lerpf(model.rotation.y,-bank*.55,minf(8.0*delta,1.0))
+	_fly_airframe(before, top, delta)
 
 	if hit_flash > 0.0:
 		hit_flash = maxf(0.0, hit_flash - delta * 2.9)
@@ -183,6 +204,7 @@ func _hull_fire(heavy:=false) -> void:
 	if not is_instance_valid(model): return
 	var hull: Node3D=model.get_meta("fleet_motion",model)
 	if hull.has_method("fire"): hull.fire(heavy)
+	jolt_speed.y -= 85.0 if heavy else 9.0
 
 func shoot():
 	if weapon=="beam": return

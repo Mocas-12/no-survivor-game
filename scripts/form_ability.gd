@@ -99,13 +99,9 @@ static func _morph_cocoon(w, form, accent: Color) -> void:
 	sm.radius = 30.0
 	sm.height = 60.0
 	cocoon.mesh = sm
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(CYAN.r, CYAN.g, CYAN.b, 0.0)
-	m.emission_enabled = true
-	m.emission = CYAN
-	m.emission_energy_multiplier = 2.2
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://scripts/energy_shell.gdshader")
+	m.set_shader_parameter("tint", Color(CYAN.r, CYAN.g, CYAN.b, 0.0))
 	cocoon.material_override = m
 	cocoon.position = w.player.position
 	w.add_child(cocoon)
@@ -116,11 +112,10 @@ static func _morph_cocoon(w, form, accent: Color) -> void:
 
 	var tw := cocoon.create_tween()
 	# 包裹：茧体胀起并显现（节奏压缩：拾取 → 破茧全程约 1 秒，不再长时间小机体）
-	tw.tween_property(m, "albedo_color:a", 0.22, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(m, "shader_parameter/tint", Color(CYAN.r, CYAN.g, CYAN.b, 0.42), 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.parallel().tween_property(cocoon, "scale", Vector3.ONE * 1.32, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	# 茧色渐变 → 新形态的主题色（形态特征预兆）
-	tw.tween_property(m, "albedo_color", Color(accent.r, accent.g, accent.b, 0.22), 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.parallel().tween_property(m, "emission", accent, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(m, "shader_parameter/tint", Color(accent.r, accent.g, accent.b, 0.42), 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	# 两次快速重塑脉冲：新形态在茧内逐次成形
 	for i in 2:
 		tw.tween_property(cocoon, "scale", Vector3.ONE * (1.24 + 0.1 * i), 0.09).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -145,28 +140,32 @@ static func _spawn_reveal(w) -> void:
 	tw2.chain().tween_property(w.player, "scale", Vector3.ONE * w.player.base_scale, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 static func _spawn_evolution_beam(w) -> void:
-	# 冲天光柱
-	var mi = MeshInstance3D.new()
-	var cm = CylinderMesh.new()
-	cm.top_radius = 10.0
-	cm.bottom_radius = 26.0
-	cm.height = 760.0
-	mi.mesh = cm
-	var m = StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.6, 0.9, 1, 0.5)
-	m.emission_enabled = true
-	m.emission = Color(0.6, 0.9, 1)
-	m.emission_energy_multiplier = 1.8
+	# 冲天光柱：与主炮光束同一套着色器，先炸开再收成一线
+	var mi := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(260, 780)
+	mi.mesh = quad
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://scripts/pulse_beam.gdshader")
+	var palette: Dictionary = preload("res://scripts/projectile_geometry.gd").PLAYER
+	var tint: Color = palette.get(w.player.element, Color("8deafa"))
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("secondary", Color("ffd48a"))
+	m.set_shader_parameter("turbulence", preload("res://assets/vfx/turbulence.png"))
+	m.set_shader_parameter("span", 780.0)
+	m.set_shader_parameter("radius", 26.0)
+	m.set_shader_parameter("reach", 130.0)
+	m.set_shader_parameter("detail", 0.0 if w.reduce_fx else 1.0)
 	mi.material_override = m
-	mi.position = w.player.position + Vector3(0, 320, 0)
+	mi.position = w.player.position + Vector3(0, 390, 2)
 	w.add_child(mi)
 	var tw = mi.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(mi, "scale", Vector3(2.2, 1.15, 2.2), 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(m, "albedo_color:a", 0.0, 0.5)
-	tw.chain().tween_callback(mi.queue_free)
+	tw.tween_method(func(t: float):
+		m.set_shader_parameter("clock", t)
+		m.set_shader_parameter("open", lerpf(0.2, 1.7, smoothstep(0.0, 0.12, t)) if t < 0.12 else lerpf(1.7, 0.05, smoothstep(0.12, 0.62, t)))
+		m.set_shader_parameter("energy", (0.45 if w.reduce_fx else 1.0) * (1.0 - smoothstep(0.42, 0.65, t))), 0.0, 0.65, 0.65)
+	tw.tween_callback(mi.queue_free)
 
 static func _apply_form_bonus(w, n) -> void:
 	# 每次变形的渐进成长：弹道/伤害/射速/生命交替增强
@@ -342,17 +341,7 @@ static func _motes(w, col: Color, amount: int, life: float, ring_radius: float, 
 	p.initial_velocity_max = vel_max
 	p.scale_amount_min = smin
 	p.scale_amount_max = smax
-	var m := SphereMesh.new()
-	m.radius = 2.2
-	m.height = 4.4
-	var mm := StandardMaterial3D.new()
-	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mm.vertex_color_use_as_albedo = true
-	mm.emission_enabled = true
-	mm.emission = col
-	mm.emission_energy_multiplier = 2.2
-	m.material = mm
+	var m := preload("res://scripts/fx.gd").soft_particle(col, 4.2)
 	p.mesh = mesh if mesh != null else m
 	var g := Gradient.new()
 	g.colors = PackedColorArray([Color(col.r, col.g, col.b, 0.95), Color(col.r, col.g, col.b, 0.0)])

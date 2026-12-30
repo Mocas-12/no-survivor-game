@@ -1,6 +1,11 @@
 extends Node3D
-## Stationary distant plates, non-repeating scenery and sparse directional dust.
-const PLATES=[preload("res://assets/campaign/flight-v2/sky-0.png"),preload("res://assets/campaign/flight-v2/sky-1.png"),preload("res://assets/campaign/flight-v2/sky-2.png")]
+## Nebula plate, turning planet, tumbling rocks, orbital trusses and sparse dust, each on its own depth.
+const PLATES=[preload("res://assets/campaign/space/sky-0.png"),preload("res://assets/campaign/space/sky-1.png"),preload("res://assets/campaign/space/sky-2.png")]
+const GAS=[Color("2b6184"),Color("51348a"),Color("8a3a1e")]
+const PLANETS=[
+	{"map":preload("res://assets/campaign/space/planet-0.png"),"at":Vector2(-455,-250),"radius":255.0,"air":Color("6fa8d8"),"haze":.42,"rings":0.0,"molten":0.0},
+	{"map":preload("res://assets/campaign/space/planet-1.png"),"at":Vector2(400,215),"radius":190.0,"air":Color("a58be0"),"haze":.65,"rings":1.0,"molten":0.0},
+	{"map":preload("res://assets/campaign/space/planet-2.png"),"at":Vector2(-420,240),"radius":235.0,"air":Color("ff7a3a"),"haze":.80,"rings":0.0,"molten":1.0}]
 var background: MeshInstance3D
 var act:=0
 var transition_time:=4.0
@@ -8,6 +13,10 @@ var next_prop:=0.0
 var serial:=0
 var scenery: Array[Dictionary]=[]
 var dust: MultiMeshInstance3D
+var planet: MeshInstance3D
+var planet_act:=0
+var planet_age:=0.0
+var rocks: Node3D
 var clock:=0.0
 var rng:=RandomNumberGenerator.new()
 func _ready():
@@ -21,8 +30,20 @@ func _ready():
 	mat.shader=preload("res://scripts/flight_background.gdshader")
 	mat.set_shader_parameter("scene_texture",PLATES[0])
 	mat.set_shader_parameter("next_texture",PLATES[0])
+	mat.set_shader_parameter("cloud_texture",preload("res://assets/campaign/space/cloud.png"))
+	mat.set_shader_parameter("gas_from",GAS[0])
+	mat.set_shader_parameter("gas_to",GAS[0])
 	background.material_override=mat
 	add_child(background)
+	planet=MeshInstance3D.new()
+	planet.mesh=QuadMesh.new()
+	planet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	planet.material_override=ShaderMaterial.new()
+	planet.material_override.shader=preload("res://scripts/planet.gdshader")
+	add_child(planet)
+	show_planet(0)
+	rocks=preload("res://scripts/drift_rocks.gd").new()
+	add_child(rocks)
 	dust=MultiMeshInstance3D.new()
 	var mesh:=QuadMesh.new()
 	mesh.size=Vector2(.6,3)
@@ -38,14 +59,26 @@ func _ready():
 	spawn_prop(-1,210)
 	spawn_prop(1,430)
 	advance(0,0,false,false)
+func show_planet(index: int) -> void:
+	planet_act=index
+	planet_age=0
+	var data: Dictionary=PLANETS[index]
+	# The globe fills .46 of the half quad (see planet.gdshader), leaving room for haze and rings.
+	planet.mesh.size=Vector2.ONE*float(data.radius)*2.0/.46
+	var mat: ShaderMaterial=planet.material_override
+	mat.set_shader_parameter("surface",data.map)
+	for key in ["air","haze","rings","molten"]: mat.set_shader_parameter(key,data[key])
 func change_act(value: int):
 	if value==act: return
 	background.material_override.set_shader_parameter("scene_texture",PLATES[act])
 	background.material_override.set_shader_parameter("next_texture",PLATES[value])
+	background.material_override.set_shader_parameter("gas_from",GAS[act])
+	background.material_override.set_shader_parameter("gas_to",GAS[value])
 	background.material_override.set_shader_parameter("transition",0.0)
 	act=value
 	transition_time=0
 	next_prop=1.7
+	rocks.act=value
 func spawn_prop(side: int,y: float=510):
 	if scenery.size()>=4: return
 	var prop=preload("res://scripts/station_scenery.gd").build(act,serial)
@@ -62,6 +95,15 @@ func advance(dt: float,steer: float,low: bool,reduced_motion: bool):
 	background.material_override.set_shader_parameter("transition",blend)
 	background.material_override.set_shader_parameter("flight_time",clock)
 	background.material_override.set_shader_parameter("steer",steer*(.2 if reduced_motion else 1.0))
+	background.position.y=165*cos(clock*.008)
+	# One world per act: the old one sinks away before the next comes up.
+	planet_age+=dt
+	if planet_act!=act and transition_time>2: show_planet(act)
+	var here: Vector2=PLANETS[planet_act].at
+	planet.position=Vector3(here.x-steer*(1.0 if reduced_motion else 4.0),here.y-minf(planet_age*(.35 if reduced_motion else .9),260),-172)
+	planet.material_override.set_shader_parameter("turn",clock*.0016)
+	planet.material_override.set_shader_parameter("visibility",minf(1,planet_age/2) if planet_act==act else 1-smoothstep(0,2,transition_time))
+	rocks.advance(dt*(.5 if reduced_motion else 1.0),low)
 	next_prop-=dt
 	if next_prop<=0:
 		spawn_prop(-1 if serial%2==0 else 1)

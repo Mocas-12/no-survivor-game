@@ -71,6 +71,7 @@ func run():
     await process_frame
     beam._process(.01)
     check(beam.beam_length>500,'Unblocked beam reaches beyond the visible top')
+    check(absf(beam.visual.global_transform.basis.get_scale().y-beam.beam_length)<1,'Drawn length equals damage length despite hull scale')
     var target=w.enemy_scene.instantiate()
     target.setup('tank');w.add_child(target);target.position=Vector3(0,30,0)
     target.set_physics_process(false);target.health=100000;target.max_hp=100000
@@ -79,6 +80,15 @@ func run():
     var dealt: int=100000-target.health
     var expected: float=7.0/maxf(.09,p.fire_cooldown*.65)*p.damage
     check(absf(dealt-expected)/expected<.12,'Pulses preserve previous average damage within 12 percent')
+    # The beam hits what it visibly touches: a wing counts, clear space beside it does not.
+    var wing: float=beam.span(target)
+    check(wing>beam.girth(target),'Beam reach follows the visible hull, not the narrow collider')
+    for probe in [[wing-2,true],[wing+beam.width+4,false]]:
+        target.position.x=beam.global_position.x+probe[0]
+        var before: int=target.health
+        beam.hide_effect()
+        for i in 60: beam._process(1.0/60)
+        check((target.health<before)==probe[1],'Beam at a wing offset of %.0f hits=%s' % probe)
     w.performance_limited=true
     beam._process(.01)
     check(beam.mat.get_shader_parameter('detail')==0,'Low quality retains the core but disables stream detail')

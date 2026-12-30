@@ -3,7 +3,7 @@ import re, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 RULES = [('assets/ships/v3/*_albedo.png', 1, .88), ('assets/ships/v3/*_orm.png', 1, .85), ('assets/ships/v3/*_normal.png', 1, .92),
-         ('assets/modules/**/*.png', 1, .90), ('assets/modules/*.webp', 1, .90), ('assets/campaign/flight-v2/sky-*.png', 0, .92), ('assets/hangar.webp', 1, .92),
+         ('assets/modules/**/*.png', 1, .90), ('assets/modules/*.webp', 1, .90), ('assets/campaign/space/sky-*.png', 1, .88), ('assets/campaign/space/planet-*.png', 1, .88), ('assets/hangar.webp', 1, .92),
          ('assets/nebula.png', 1, .70), ('assets/stars_*.png', 1, .70)]
 n = 0
 for pattern, mode, quality in RULES:

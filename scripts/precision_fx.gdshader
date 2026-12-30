@@ -11,10 +11,14 @@ void fragment(){
     float r=length(p);
     float aa=max(fwidth(r),0.008);
     float radius=mix(0.10,0.87,pow(progress,0.55));
-    float ring=(1.0-smoothstep(0.018,0.018+aa,abs(r-radius)))*pow(1.0-progress,1.7);
+    // Pressure front: crisp outside, soft haze trailing inside, broken up by turbulence.
+    float gap=r-radius;
+    vec2 turn=vec2(p.x,p.y)/max(r,0.001);
+    float grain=0.55+0.45*sin(turn.x*7.0+turn.y*11.0+progress*5.0)*sin(turn.x*13.0-turn.y*5.0-progress*8.0);
+    float ring=(exp(-pow(gap/(gap>0.0?0.022:0.075),2.0))*0.85+smoothstep(-0.42,0.0,gap)*step(gap,0.0)*0.20)*mix(0.55,1.0,grain)*pow(1.0-progress,1.7);
     float core=exp(-r*r*45.0)*pow(1.0-progress,5.0);
     float angle=atan(p.y,p.x);
-    float spokes=pow(max(0.0,cos(angle*8.0+progress*1.8)),20.0);
+    float spokes=pow(max(0.0,cos(angle*5.0+progress*1.8+sin(angle*3.0)*1.4)),20.0);
     float rays=spokes*exp(-abs(r-radius*0.7)*18.0)*pow(1.0-progress,2.0);
     float glow=exp(-r*r*8.0)*pow(1.0-progress,3.0)*0.10;
     float strength=ring*0.6+core*0.65+rays*0.35+glow;

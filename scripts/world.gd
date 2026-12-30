@@ -83,6 +83,7 @@ var muted := false               # 声音开关（存档）
 var music_volume := 0.8          # 音乐 / 音效音量 0..1（存档）
 var sfx_volume := 0.9
 var hurt_overlay: ColorRect
+var impulses: Node3D             # impulse_field.gd: shock fronts and wreckage
 var reduce_fx := false           # 减少闪光/震屏（存档，光敏友好）
 var performance_limited := DisplayServer.is_touchscreen_available()
 var formation_cd := 12.0         # 编队波次倒计时
@@ -240,6 +241,9 @@ func _ready():
 	campaign=preload("res://scripts/campaign.gd").new()
 	campaign.name="Campaign"
 	add_child(campaign)
+	impulses=preload("res://scripts/impulse_field.gd").new()
+	impulses.setup(self)
+	add_child(impulses)
 	salvage=preload("res://scripts/salvage_run.gd").new()
 	add_child(salvage)
 	hurt_overlay=preload("res://scripts/hurt_overlay.gd").new()
@@ -338,6 +342,7 @@ func _on_enemy_died(pos: Vector3, value, fx_color, max_hp := 3):
 
 	# 击杀演出：3D 爆炸粒子 + 冲击波环 + 音效 + 震屏
 	spawn_explosion(pos, fx_color, value >= 30)
+	if impulses: impulses.blast(pos, 190.0 if value >= 30 else 115.0, 26.0 if value >= 30 else 13.0)
 	play_sfx("explode", -8.0, 0.12)
 	_shake(6.0 if value >= 30 else 0.7)
 

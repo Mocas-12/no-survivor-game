@@ -10,12 +10,14 @@ var magnet_range = 180.0
 var magnet_speed = 700.0
 var fall_speed = 90.0
 var t = randf() * TAU
+var velocity := Vector3.ZERO    # thrown out of the wreck, then drifts, then falls into the magnet
 @onready var player = get_tree().get_first_node_in_group("player")
 
 func _ready():
 	add_to_group("gems")
 	add_child(MB.build_gem(tier))
 	body_entered.connect(_on_body_entered)
+	velocity = Vector3(randf_range(-1, 1), randf_range(-.6, 1), 0) * 130.0
 
 func _process(delta):
 	t += delta * 5.0
@@ -26,9 +28,17 @@ func _process(delta):
 	var magnet_mul: float = player.get_meta("magnet_mul", 1.0) if player else 1.0
 	var world = get_tree().current_scene
 	var stat_mul: float = world.magnet_range_mul if world != null and world.get("magnet_range_mul") != null else 1.0
-	position.y -= fall_speed * delta
 	if player and global_position.distance_to(player.global_position) < magnet_range * magnet_mul * stat_mul:
-		global_position = global_position.move_toward(player.global_position, magnet_speed * delta)
+		var gap: Vector3 = player.global_position - global_position
+		velocity = velocity.lerp(gap.normalized() * magnet_speed * 1.15, minf(1.0, delta * 9.0))
+		if gap.length() < maxf(46.0, velocity.length() * delta * 1.5):
+			# Final approach is clamped, so a slow frame cannot fling it past the ship.
+			velocity = gap.normalized() * magnet_speed
+			global_position = global_position.move_toward(player.global_position, magnet_speed * delta)
+			return
+	else:
+		velocity = velocity.lerp(Vector3(0, -fall_speed, 0), minf(1.0, delta * 2.6))
+	global_position += velocity * delta
 
 	# 漂出屏幕底部自动回收
 	if position.y < -360.0:

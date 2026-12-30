@@ -457,7 +457,90 @@ def station(k, v):
     k.dress(60, scale=1.2)
 
 
+# ---------------------------------------------------------------- retrofit modules
+# One right-hand pod each, mounted as mirrored pairs. Origin = hardpoint, +X = outboard.
+# Every pod shares the fighter's ivory/gunmetal livery; silhouette and light tell them apart.
+
+def pylon(k, y0=-.8, y1=.7):
+    k.poly([(-.16, y1), (.16, y1), (.20, y0), (-.20, y0)], -.10, .14, 'dark', .04)
+    k.box((0, (y0 + y1) / 2, .14), (.24, (y1 - y0) * .5, .10), 'metal', .03)
+
+def mod_cannon(k):     # siege rail gun: long, straight, reaches past the nose of the wing
+    pylon(k, -1.0, .6)
+    k.armoured([(.95, .20, .44, .02, .5), (.55, .36, .60, -.02), (-.70, .40, .64, -.02), (-1.35, .26, .48, .04)], [.30, -.35], ('paint', 'accent', 'paint'))
+    k.vents(0, -.62, .64, .30, .5, 4)
+    k.role = 'Barrel'
+    for s in (-1, 1): k.box((s * .15, 1.55, .30), (.10, 2.3, .22), 'metal', .03); k.box((s * .20, 1.05, .30), (.12, .9, .30), 'dark', .04)
+    for i in range(5): k.box((0, .95 + i * .40, .30), (.46, .10, .32), 'dark' if i % 2 else 'paint2', .03)
+    k.box((0, 1.65, .30), (.09, 2.0, .10), 'energy')
+    k.box((0, 2.72, .30), (.54, .26, .38), 'burnt', .06)
+    k.role = 'Hull'
+    k.poly([(.36, .20), (.62, -.25), (.62, -1.15), (.34, -.95)], .08, .34, 'accent', .05)
+
+def mod_mines(k):      # revolver magazine: fat drum with visible charges and a rear chute
+    pylon(k, -.7, .7)
+    k.poly([(-.34, 1.15), (.34, 1.15), (.46, .78), (-.46, .78)], .02, .52, 'paint', .08)
+    k.role = 'Drum'
+    k.lathe((0, -.45, .34), 'y', [(.30, 0), (.46, .06), (.46, 1.12), (.30, 1.18)], 'paint2', 20)
+    for i in range(6):
+        a = math.tau * i / 6; c = (math.cos(a) * .42, -.38, .34 + math.sin(a) * .42)
+        k.lathe(c, 'y', [(.10, 0), (.19, .05), (.19, .98), (.10, 1.04)], 'accent' if i % 2 else 'paint', 12)
+        k.lathe((c[0], .20, c[2]), 'y', [(.20, 0), (.20, .12)], 'energy', 12)
+    k.role = 'Hull'
+    k.poly([(-.40, -.50), (.40, -.50), (.30, -1.35), (-.30, -1.35)], .02, .56, 'paint', .08)
+    k.box((0, -1.36, .30), (.40, .16, .30), 'burnt', .03); k.lamp((0, -.92, .57), (.34, .06))
+
+def mod_shield(k):     # layered deflector blades swept around the leading edge
+    pylon(k, -.7, .5)
+    k.lathe((0, -.15, .14), 'z', [(.40, 0), (.40, .20), (.32, .28)], 'paint2', 20); k.lathe((0, -.15, .38), 'z', [(.24, 0), (.24, .07), (.12, .10)], 'energy', 16)
+    k.role = 'Plate'
+    for n, (r, w, a0, a1, sl) in enumerate(((.80, .30, -.55, .95, 'paint'), (1.22, .30, -.35, .80, 'paint'), (1.60, .22, -.15, .62, 'accent'))):
+        pts = lambda rad, f0, f1: [(math.sin(f0 + (f1 - f0) * i / 7) * rad, -.15 + math.cos(f0 + (f1 - f0) * i / 7) * rad) for i in range(8)]
+        k.poly(pts(r, a0, a1) + pts(r + w, a0 + .06, a1 - .06)[::-1], .10 + n * .05, .34 + n * .05, sl, .05)
+        k.poly(pts(r + w + .02, a0 + .12, a1 - .12) + pts(r + w + .09, a0 + .14, a1 - .14)[::-1], .20 + n * .05, .34 + n * .05, 'energy', .0)
+    for a in (-.25, .20, .60): k.box((math.sin(a) * .62, -.15 + math.cos(a) * .62, .14), (.10, .75, .12), 'metal', .02, -a)
+    k.role = 'Hull'
+
+def mod_tractor(k):    # open claw around a field emitter
+    pylon(k, -.8, .5)
+    k.armoured([(.25, .36, .56, .0, .5), (-.55, .40, .60, .0), (-1.25, .22, .42, .06)], [-.30], ('paint', 'paint2'))
+    k.lathe((0, .22, .28), 'y', [(.38, 0), (.42, .06), (.42, .22), (.34, .28)], 'metal', 20)
+    k.lathe((0, .46, .28), 'y', [(.28, 0), (.22, .16), (.05, .22)], 'energy', 18)
+    for s in (-1, 1):
+        k.role = 'ClawRight' if s > 0 else 'ClawLeft'
+        k.poly([(s * .34, .15), (s * .66, .55), (s * .70, 1.05), (s * .40, 1.75), (s * .30, 1.68), (s * .46, 1.08), (s * .44, .66), (s * .22, .38)], .12, .42, 'paint', .05)
+        k.poly([(s * .60, .62), (s * .74, .60), (s * .78, 1.06), (s * .66, 1.32)], .18, .48, 'accent', .04)
+        k.box((s * .36, 1.58, .30), (.07, .30, .10), 'energy', 0, s * .42)
+    k.role = 'Hull'
+
+def mod_bomber(k):     # swept rear pod with a fin and three hanging bombs
+    pylon(k, -1.1, .5)
+    k.armoured([(.80, .10, .34, .06, .5), (.35, .30, .50, .0), (-1.10, .34, .52, .0), (-1.65, .16, .36, .08)], [.05, -.75], ('accent', 'paint', 'paint2'))
+    k.poly([(.26, -.35), (.95, -1.35), (.98, -1.85), (.28, -1.35)], .12, .28, 'paint', .05); k.box((.93, -1.62, .30), (.06, .42, .05), 'energy')
+    k.role = 'Bombs'
+    for i, (x, y) in enumerate(((-.42, .02), (.48, .10), (-.42, -1.0))):
+        k.lathe((x, y - .40, .30), 'y', [(.05, 0), (.15, .12), (.17, .55), (.12, .78), (.02, .92)], 'paint2', 14)
+        k.lathe((x, y + .08, .30), 'y', [(.178, 0), (.178, .09)], 'energy', 14)
+        for a in (0, math.pi / 2): k.box((x, y - .36, .30), (.36 if a == 0 else .04, .16, .04 if a == 0 else .36), 'dark', .0)
+    k.role = 'Hull'; k.lamp((0, -.35, .52), (.07, .6))
+
+def mod_splitter(k):   # beam-splitting lens stack: two prisms held in an open frame
+    pylon(k, -.8, .6)
+    for s in (-1, 1): k.poly([(s * .30, 1.35), (s * .46, .95), (s * .46, -.85), (s * .28, -1.2), (s * .24, -.9), (s * .30, 1.0)], .06, .46, 'paint', .05)
+    k.box((0, -.92, .24), (.62, .46, .40), 'paint2', .07); k.box((0, .18, .20), (.62, .16, .34), 'dark', .04); k.vents(0, -.92, .46, .34, .30, 3)
+    for n, y in enumerate((.72, -.32)):
+        k.role = 'Prism%d' % n
+        k.lathe((0, y - .36, .34), 'y', [(.02, 0), (.21, .20), (.21, .52), (.02, .72)], 'energy', 6)
+    k.role = 'Hull'
+    for a in (-.5, 0, .5): k.box((math.sin(a) * .34, 1.42, .28), (.09, .42, .14), 'accent', .03, -a)
+
+MODULES = {'cannon': (mod_cannon, (.50, .13, .02), (1, .48, .12)), 'mines': (mod_mines, (.48, .05, .02), (1, .20, .10)), 'shield': (mod_shield, (.02, .22, .34), (.20, .85, 1)),
+           'tractor': (mod_tractor, (.03, .26, .10), (.25, 1, .45)), 'bomber': (mod_bomber, (.58, .36, .03), (1, .80, .20)), 'splitter': (mod_splitter, (.22, .07, .42), (.72, .38, 1))}
+
 SPECS = {}
+for i, (name, (fn, accent, glow)) in enumerate(MODULES.items()):
+    def make(k, fn=fn): fn(k); k.dress(16, scale=.55)
+    SPECS['mod-' + name] = (make, pal(IVORY, (.17, .20, .23), accent, glow), 512, 120 + i)
 for fam, fn in (('common', common), ('assault', assault), ('escort', escort), ('siege', siege)):
     for t in range(4):
         def make(k, fn=fn, t=t):
