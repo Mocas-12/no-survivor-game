@@ -3,7 +3,7 @@
 
 # No Survivor Game
 
-[Play in Browser](https://mocas-12.github.io/no-survivor-game/?v=polish2-20261230) · [简体中文](./README.zh-CN.md) · [日本語](./README.ja-JP.md)
+[Play in Browser](https://mocas-12.github.io/no-survivor-game/?v=beam-20261230) · [简体中文](./README.zh-CN.md) · [日本語](./README.ja-JP.md)
 
 A three-act sci-fi survivor with modular weapons, branching spacecraft and transforming bosses.
 
