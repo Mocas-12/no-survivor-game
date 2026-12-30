@@ -10,6 +10,14 @@ func check(ok: bool,why: String):
 func target(w,pos:=Vector3(0,100,0)):
  var e=w.enemy_scene.instantiate();e.setup('tank');w.add_child(e);e.position=pos;e.set_physics_process(false);e.health=10000;e.max_hp=10000
  return e
+func tap(item: Control):
+ var click:=InputEventMouseButton.new();click.button_index=MOUSE_BUTTON_LEFT;click.position=item.get_global_rect().get_center()
+ for down in [true,false]:
+  click.pressed=down;root.push_input(click,true)
+## Scene timers can be eaten by one slow frame; this waits on the wall clock.
+func wall(ms: int):
+ var until:=Time.get_ticks_msec()+ms
+ while Time.get_ticks_msec()<until: await process_frame
 func run():
  root.size=Vector2i(1152,648)
  preload('res://scripts/save.gd').disabled=true
@@ -93,17 +101,30 @@ func run():
  var unique: Dictionary={}
  for id in run.events_seen: unique[id]=true
  check(unique.size()==5,'Five opportunities are sampled without repeating the same event')
- run.parts.assign(['cannon','mines']);run.present('shield');run.select(0)
- check(run.panel.visible and run.replacing=='shield' and run.parts==['cannon','mines'],'Full wings ask which mount to replace')
- run.recycle_offer();check(run.panel.visible and run.replacing=='' and run.offered[0]=='shield','Back returns to the same offer')
- run.select(0);run.select(1);check(run.parts==['cannon','shield'] and not run.panel.visible,'The chosen mount is the one replaced')
+ var bay=run.panel
+ run.parts.assign(['cannon','mines']);run.present('shield')
+ check(bay.visible and bay.allowed(0) and bay.allowed(1) and bay.fitted[0]!=null and bay.fitted[1]!=null,'Full wings show both fitted parts and either can be swapped')
+ bay.point_at(1);check(bay.hover==1 and is_instance_valid(bay.ghost) and bay.ghost.position.x>0,'Pointing at a wing previews the part on that wing')
+ run.mount(1);check(run.parts==['cannon','shield'] and not bay.visible,'The chosen wing is the one replaced')
+ run.present('cannon');check(bay.allowed(0) and not bay.allowed(1) and bay.hover==0,'A duplicate can only reinforce the wing that carries it')
+ run.recycle_offer()
+ run.parts.clear();run.present('mines');run.mount(1)
+ check(run.part_at(1)=='mines' and run.part_at(0)=='' and run.mounts[0].position.x>0,'A first part can go on the right wing')
+ run.present('cannon');check(bay.hover==0,'The free wing is suggested first')
+ run.mount(0);check(run.parts==['cannon','mines'] and run.mounts[0].position.x<0,'Filling the left wing keeps the right part in place')
+ run.lone_side=0
  run.parts.assign(['cannon'])
  run.pending.clear();run.present('shield')
  await process_frame
  check(paused and root.get_visible_rect().encloses(run.panel.get_global_rect()),'Hardware choice is centered while combat pauses')
- var click:=InputEventMouseButton.new();click.button_index=MOUSE_BUTTON_LEFT;click.position=run.buttons[0].get_global_rect().get_center();click.pressed=true;root.push_input(click,true);click.pressed=false;root.push_input(click,true)
- await process_frame
- check(not paused and 'shield' in run.parts,'Native mouse selection installs recovered hardware and resumes')
+ tap(bay.wings[1]);await wall(150);check(bay.visible and bay.settling<0,'A tap already in flight when the bay opens is ignored')
+ await wall(300)
+ tap(bay.tiles[1]);check(run.chosen==1 and bay.visible,'Clicking the other part only changes the selection')
+ tap(bay.tiles[0])
+ tap(bay.wings[1])
+ for i in 40:
+  if bay.visible: await wall(50)
+ check(not paused and run.part_at(1)=='shield','Native mouse selection installs recovered hardware and resumes')
  var time_before: float=run.burst_left;paused=true;run._process(1)
  check(run.burst_left==time_before,'Burst timers freeze while paused')
  paused=false

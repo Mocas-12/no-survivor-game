@@ -47,6 +47,7 @@ func play(frame: String,reference: bool) -> void:
 			var index:=0
 			if w.salvage.offered[1] in preferred: index=1
 			w.salvage.select(index)
+			w.salvage.mount(w.salvage.best_side(w.salvage.offered[index]))
 			if first_part<0: first_part=w.run_time
 		if w.campaign.panel.visible: w.campaign.resolve_event(true)
 		if w.director.panel.visible: w.director.choose_branch(0)

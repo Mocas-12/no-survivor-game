@@ -22,11 +22,10 @@ var opportunity:=''
 var opportunity_until:=0.0
 var event_bag: Array=[]
 var pending: Array[String]=[]
-var panel: PanelContainer
-var buttons: Array[Button]=[]
+var panel: PanelContainer   # retrofit_bay.gd
 var offered: Array[String]=[]
-var title: Label
-var replacing:=''   # hardware waiting for the player to pick a mount
+var chosen:=0         # which offered part goes onto the wing
+var lone_side:=0      # wing carrying the part while only one is fitted
 var hud: Label
 var burst_button: Button
 var source_button: Button
@@ -77,16 +76,12 @@ func build_ui():
  source_button.theme=burst_button.theme;source_button.add_theme_font_size_override('font_size',12);source_button.pressed.connect(cycle_source);w.get_node('UI').add_child(source_button)
  var center:=CenterContainer.new();center.process_mode=Node.PROCESS_MODE_ALWAYS;center.mouse_filter=Control.MOUSE_FILTER_IGNORE
  w.get_node('UI').add_child(center);center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- panel=PanelContainer.new();panel.theme=preload('res://scripts/visual_ui.gd').theme();panel.add_theme_stylebox_override('panel',preload('res://scripts/visual_ui.gd').style(Color('102536'),Color('79dce7'),16));panel.custom_minimum_size=Vector2(630,0);center.add_child(panel)
- var box:=VBoxContainer.new();box.add_theme_constant_override('separation',12);panel.add_child(box)
- title=Label.new();title.text=TXT.pick('敌舰武装回收 · 选择现场改装','CAPTURED HARDWARE · choose a retrofit');title.add_theme_font_size_override('font_size',23);box.add_child(title)
- for i in 2:
-  var button:=Button.new();button.custom_minimum_size=Vector2(590,96);button.pressed.connect(select.bind(i));box.add_child(button);buttons.append(button)
- var skip:=Button.new();skip.text=TXT.pick('拆成能量 · +20爆发能量','Recycle · +20 burst energy');skip.pressed.connect(recycle_offer);box.add_child(skip);buttons.append(skip)
- panel.hide()
+ panel=preload('res://scripts/retrofit_bay.gd').new();center.add_child(panel);panel.setup(self)
+ panel.part_chosen.connect(select);panel.wing_chosen.connect(mount);panel.recycled.connect(recycle_offer)
 func element_name(id: String) -> String:
  return TXT.pick({'normal':'普通','fire':'火','water':'水','ice':'冰','lightning':'雷','wind':'风'}.get(id,id),id)
 func part_title(id: String) -> String: return PARTS[id][0 if preload('res://scripts/i18n.gd').lang()=='zh' else 1]
+func part_effect(id: String) -> String: return PARTS[id][2 if preload('res://scripts/i18n.gd').lang()=='zh' else 3]
 func add_energy(amount: float): energy=clampf(energy+amount,0,100)
 func burst_kind() -> String:
  if burst_left>0 and active_burst!='': return active_burst
@@ -120,13 +115,8 @@ func _input(event):
   activate();get_viewport().set_input_as_handled()
  var pointer: bool=(event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT)
  if pointer:
-  if panel.visible:
-   for i in buttons.size():
-    if buttons[i].get_global_rect().has_point(event.position):
-     if i==2: recycle_offer()
-     else: select(i)
-     get_viewport().set_input_as_handled();return
-  elif burst_button.visible and burst_button.get_global_rect().has_point(event.position):
+  if panel.visible: return   # the bay reads its own pointer
+  if burst_button.visible and burst_button.get_global_rect().has_point(event.position):
    activate();get_viewport().set_input_as_handled()
   elif source_button.visible and source_button.get_global_rect().has_point(event.position):
    cycle_source();get_viewport().set_input_as_handled()
@@ -149,8 +139,9 @@ func _process(dt):
   for enemy in get_tree().get_nodes_in_group('mobs'):
    if not enemy.dead and enemy.get('kind') in ['normal','swift','fast'] and absf(enemy.position.x-gap_side*350)<150:
     enemy.position.x=move_toward(enemy.position.x,gap_side*150,dt*120)
- for mount in mounts:
-  if is_instance_valid(mount): mount.position.y=lerpf(mount.position.y,-4.0,minf(1,dt*16))
+ # Settles back after recoil, and follows the wing when the hull evolves.
+ for i in mounts.size():
+  if is_instance_valid(mounts[i]): mounts[i].position=mounts[i].position.lerp(mount_place(side_of(i)),minf(1,dt*16))
  if not pending.is_empty() and not w.director.choosing:
   present(pending.pop_front());return
  burst_left=maxf(0,burst_left-dt)
@@ -210,8 +201,8 @@ func ready(id: String,seconds: float) -> bool:
 func fire_round(pos: Vector3,direction: Vector3,weapon: String,damage: int):
  if w.player.BulletScript.active_count>220: return null
  var b=w.player.new_round();b.launch(damage,w.player.element,1,0,0,0,1,pos,direction)
- for mount in mounts:
-  if is_instance_valid(mount): mount.position.y=-9
+ for i in mounts.size():
+  if is_instance_valid(mounts[i]): mounts[i].position.y=mount_place(side_of(i)).y-5
  b.source_player=w.player;b.damage_channel='salvage';b.catalyst=w.player.catalyst
  b.get_node('Mesh').mesh=preload('res://scripts/weapon_projectile.gd').player_mesh(weapon,b.element,b.catalyst)
  b.get_node('Mesh').material_override=null
@@ -337,15 +328,21 @@ func tick_pickups(dt: float):
   elif item.life<=0 or node.position.y< -380:
    node.queue_free();pickups.remove_at(i)
 func present(id: String):
- replacing=''
- title.text=TXT.pick('敌舰武装回收 · 选择现场改装','CAPTURED HARDWARE · choose a retrofit')
- buttons[2].text=TXT.pick('拆成能量 · +20爆发能量','Recycle · +20 burst energy')
- if not (offered.size()==2 and offered[0]==id and panel.visible): offered.assign([id,PARTS.keys()[(PARTS.keys().find(id)+1+randi()%4)%6]])
- for i in 2:
-  buttons[i].text=part_title(offered[i])+'\n'+PARTS[offered[i]][2 if preload('res://scripts/i18n.gd').lang()=='zh' else 3]
-  if offered[i] in parts: buttons[i].text+='\n'+TXT.pick('已装配 · 回收+35能量，修复2装甲','Owned · +35 energy, repair 2 armor')
-  elif parts.size()>=2: buttons[i].text+='\n'+TXT.pick('机翼已满 · 下一步选择换下哪个','Wings full · next, choose what to remove')
- panel.show();buttons[0].grab_focus();w.director.refresh_hud();get_tree().paused=true;w.get_node('TouchUI').reset();w.pause_button.hide()
+ offered.assign([id,PARTS.keys()[(PARTS.keys().find(id)+1+randi()%4)%6]])
+ chosen=0;panel.open()
+ w.director.refresh_hud();get_tree().paused=true;w.get_node('TouchUI').reset();w.pause_button.hide()
+## Wing 0 is left, 1 is right. One lone part may sit on either.
+func side_of(index: int) -> int: return lone_side if parts.size()==1 else index
+func part_at(side: int) -> String:
+ for i in parts.size():
+  if side_of(i)==side: return parts[i]
+ return ''
+func mount_place(side: int) -> Vector3: return preload('res://scripts/hardpoints.gd').place(w.player.branch if w.player.branch!='' else 'common',w.player.form,side)
+func best_side(id: String) -> int:
+ for wanted in [id,'']:
+  for side in 2:
+   if part_at(side)==wanted: return side
+ return 0
 func install(id: String,slot:=0):
  burst_source=id
  if id in parts:
@@ -354,33 +351,31 @@ func install(id: String,slot:=0):
   parts[clampi(slot,0,1)]=id;add_energy(40)
  else:
   parts.append(id);add_energy(20)
+  if parts.size()==1: lone_side=0
+  elif lone_side==1: parts.reverse()
  rebuild_mounts()
+## Puts the chosen part on a wing. An occupied wing gives up what it carries.
+func mount(side: int):
+ if not panel.visible: return
+ var id: String=offered[chosen]
+ if id in parts or parts.size()>=2: install(id,side)
+ elif parts.is_empty():
+  install(id);lone_side=side;rebuild_mounts()
+ elif part_at(side)!='':
+  burst_source=id;parts[0]=id;add_energy(40);rebuild_mounts()
+ else: install(id)
+ close_offer()
 func rebuild_mounts():
  for mount in mounts:
   if is_instance_valid(mount): mount.queue_free()
  mounts.clear()
  for i in parts.size():
-  var mount=hardware(parts[i]);w.player.add_child(mount);mount.position=Vector3(-40 if i==0 else 40,-4,10)
+  var mount=hardware(parts[i]);w.player.add_child(mount);mount.position=mount_place(side_of(i))
   mount.scale*=1.4;mounts.append(mount)
 func select(index: int):
- if not panel.visible or index>=2: return
- if replacing!='':
-  install(replacing,index);close_offer();return
- var id: String=offered[index]
- if parts.size()>=2 and not id in parts:
-  ask_mount(id);return
- install(id);close_offer()
-func ask_mount(id: String):
- replacing=id
- title.text=TXT.pick('装上「%s」· 换下哪一个？','Mount %s · remove which?') % part_title(id)
- for i in 2:
-  buttons[i].text=TXT.pick('左翼：' if i==0 else '右翼：','LEFT: ' if i==0 else 'RIGHT: ')+part_title(parts[i])+'\n'+PARTS[parts[i]][2 if preload('res://scripts/i18n.gd').lang()=='zh' else 3]
- buttons[2].text=TXT.pick('返回上一步','Back')
- buttons[0].grab_focus()
+ if panel.visible and index<offered.size(): chosen=index
 func recycle_offer():
  if not panel.visible: return
- if replacing!='':
-  present(offered[0]);return
  add_energy(20);close_offer()
 func close_offer():
- replacing='';panel.hide();get_tree().paused=false;w.pause_button.show();w.director.refresh_hud();refresh_hud()
+ panel.close();get_tree().paused=false;w.pause_button.show();w.director.refresh_hud();refresh_hud()
