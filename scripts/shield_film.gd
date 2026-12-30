@@ -42,10 +42,11 @@ func advance(dt: float) -> void:
 	visible=open>.01
 	mat.set_shader_parameter("clock",clock)
 	mat.set_shader_parameter("open",open)
+	for i in hits.size(): hits[i].z+=dt
+	hits=hits.filter(func(h): return h.z<.75)
 	for i in 3:
 		var mark:=Vector4(0,0,9,0)
 		if i<hits.size():
-			hits[i].z+=dt
 			mark=Vector4(hits[i].x,hits[i].y,hits[i].z,0)
 		mat.set_shader_parameter(["hit_a","hit_b","hit_c"][i],mark)
 
