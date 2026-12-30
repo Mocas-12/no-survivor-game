@@ -1,11 +1,13 @@
 extends PanelContainer
-## Visual refit bay: the player's own hull with two live hardpoints. Pointing at a wing lights it
-## and previews the captured part there; releasing on it mounts the part.
+## Visual refit bay: the player's own hull with an inner and an outer pair of hardpoints. Pointing
+## at a station lights it on both wings and previews the part there; releasing on it mounts the part.
 signal wing_chosen(side: int)
 signal part_chosen(index: int)
 signal recycled
 const TXT:=preload("res://scripts/module_readout.gd")
 const SKIN:=preload("res://scripts/visual_ui.gd")
+const RIG:=preload("res://scripts/salvage_rig.gd")
+const POINTS:=preload("res://scripts/hardpoints.gd")
 const OVERLAY:=preload("res://scripts/wing_highlight.gdshader")
 const FREE:=Color("6ee5ed")
 const SWAP:=Color("ffb868")
@@ -22,8 +24,9 @@ var ghost_mat: ShaderMaterial
 var ghost: Node3D
 var ghost_key:=""
 var fitted: Array=[null,null]
-var wings: Array[Button]=[]
-var tags: Array=[]     # per wing: [title, detail]
+var wings: Array[Button]=[]   # focus targets for the two stations
+var tags: Array=[]     # per station: [title, detail]
+var split:=30.0        # units from the centreline where the outer station begins
 var tiles: Array[Button]=[]
 var tile_art: Array=[] # per tile: [viewport, name, effect]
 var recycle: Button
@@ -168,7 +171,7 @@ func make_tile(index: int) -> Button:
 	frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var small:=make_view(Vector2i(104,88))
 	frame.add_child(small)
-	light_stage(small,34)
+	light_stage(small,50)
 	row.add_child(frame)
 	var words:=VBoxContainer.new()
 	words.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -191,7 +194,7 @@ func set_live(on: bool) -> void:
 	for entry in tile_art: entry[0].render_target_update_mode=mode
 
 func open() -> void:
-	title.text=TXT.pick("现场改装 · 把缴获武装装到机翼上","FIELD REFIT · mount captured hardware on a wing")
+	title.text=TXT.pick("现场改装 · 选择挂点，两翼同步加装","FIELD REFIT · choose a station, both wings are fitted")
 	recycle.text=TXT.pick("拆成能量\n+20 爆发","Recycle\n+20 burst")
 	for child in hull_root.get_children():
 		hull_root.remove_child(child)
@@ -201,6 +204,8 @@ func open() -> void:
 	var player: Node=run.w.player
 	var hull: Node3D=preload("res://scripts/model_builder.gd").build_player_form(player.form)
 	hull_root.add_child(hull)
+	split=(spot(0,1).x+spot(1,1).x)*.5
+	hull_mat.set_shader_parameter("split",split)
 	camera.size=float(115.0+player.form*1.8)*1.24
 	preload("res://scripts/branch_visual.gd").decorate(hull,player.branch)
 	coat(hull,hull_mat)
@@ -219,7 +224,11 @@ func open() -> void:
 		var holder:=Node3D.new()
 		holder.name="Part"
 		small.add_child(holder)
-		holder.add_child(run.hardware(run.offered[i]))
+		var icon: Node3D=RIG.pod(run.offered[i])
+		var bounds: AABB=preload("res://scripts/blender_fleet.gd").visible_bounds(icon)
+		icon.position=-bounds.get_center()
+		holder.add_child(icon)
+		holder.scale=Vector3.ONE*(42.0/maxf(bounds.size.x,bounds.size.y))
 		tile_art[i][1].text=run.part_title(run.offered[i])
 		tile_art[i][2].text=run.part_effect(run.offered[i])
 	settling=-1
@@ -235,12 +244,15 @@ func close() -> void:
 	hide()
 	set_live(false)
 
-func seat(id: String,side: int) -> Node3D:
-	var part: Node3D=run.hardware(id)
-	part.scale*=1.4
-	part.position=run.mount_place(side)
-	hull_root.add_child(part)
-	return part
+func spot(station: int,side: int) -> Vector3:
+	var player: Node=run.w.player
+	return POINTS.place(player.branch if player.branch!="" else "common",player.form,station,side)
+
+func seat(id: String,station: int) -> Node3D:
+	var rig: Node3D=RIG.new().setup(id,station,run.w.player.branch,run.w.player.form)
+	rig.power=.75
+	hull_root.add_child(rig)
+	return rig
 
 func coat(node: Node,mat: Material) -> void:
 	for mesh in node.find_children("*","MeshInstance3D",true,false):
@@ -260,14 +272,14 @@ func pick(index: int) -> void:
 		var open_wing:=allowed(side)
 		wings[side].disabled=not open_wing
 		wings[side].focus_mode=Control.FOCUS_ALL if open_wing else Control.FOCUS_NONE
-		tags[side][0].text=TXT.pick("左翼 · " if side==0 else "右翼 · ","LEFT · " if side==0 else "RIGHT · ")+(run.part_title(there) if there!="" else TXT.pick("空挂点","empty"))
+		tags[side][0].text=TXT.pick("内侧 · " if side==0 else "外侧 · ","INNER · " if side==0 else "OUTER · ")+(run.part_title(there) if there!="" else TXT.pick("空挂点","empty"))
 		if not open_wing: tags[side][1].text=""
 		elif there==id: tags[side][1].text=TXT.pick("已装配：强化并获得\n+35 能量，修复 2 装甲","Already fitted: gain\n+35 energy, repair 2 armor")
 		elif there!="": tags[side][1].text=TXT.pick("换上「%s」\n原武装会被拆下","Swap in %s\nThe old part is removed") % run.part_title(id)
 		else: tags[side][1].text=TXT.pick("装上「%s」","Mount %s") % run.part_title(id)
 		tags[side][0].add_theme_color_override("font_color",tone(side) if open_wing else Color("5f7885"))
-	hint.text=TXT.pick("移到机翼上预览，点击装上；下方可换另一件武装","Point at a wing to preview, click to mount; pick the other part below")
-	if touch: hint.text=TXT.pick("按住机翼预览，松手装上；下方可换另一件武装","Hold a wing to preview, release to mount; pick the other part below")
+	hint.text=TXT.pick("移到内侧或外侧挂点预览，点击装上；下方可换另一件武装","Point at the inner or outer station to preview, click to mount; pick the other part below")
+	if touch: hint.text=TXT.pick("按住挂点预览，松手装上；下方可换另一件武装","Hold a station to preview, release to mount; pick the other part below")
 	var best: int=run.best_side(id)
 	if hover<0 or not allowed(hover): wings[best].grab_focus()
 	ghost_key=""
@@ -329,7 +341,13 @@ func _input(event) -> void:
 		elif target==recycle: recycled.emit()
 
 func target_at(where: Vector2) -> Control:
-	for item in wings+tiles+[recycle]:
+	var local:=(where-stage.global_position)/stage.get_global_transform().get_scale()
+	if Rect2(Vector2.ZERO,STAGE).has_point(local):
+		# Side columns belong to their label; over the ship, distance from the centreline decides.
+		var off:=absf(local.x-STAGE.x*.5)
+		var station:=0 if local.x<STAGE.x*.27 else (1 if local.x>STAGE.x*.73 or off>split*STAGE.y/camera.size else 0)
+		return wings[station] if not wings[station].disabled else null
+	for item in tiles+[recycle]:
 		if not item.disabled and item.get_global_rect().has_point(where): return item
 	return null
 
@@ -350,13 +368,11 @@ func _process(dt: float) -> void:
 		if side==settling: goal=1.9
 		glow[side]=move_toward(glow[side],goal,dt*7)
 	for mat in [hull_mat,ghost_mat]: mat.set_shader_parameter("clock",clock)
-	hull_mat.set_shader_parameter("left_glow",glow[0])
-	hull_mat.set_shader_parameter("right_glow",glow[1])
-	hull_mat.set_shader_parameter("left_tint",tone(0))
-	hull_mat.set_shader_parameter("right_tint",tone(1))
+	hull_mat.set_shader_parameter("inner_glow",glow[0])
+	hull_mat.set_shader_parameter("outer_glow",glow[1])
+	hull_mat.set_shader_parameter("inner_tint",tone(0))
+	hull_mat.set_shader_parameter("outer_tint",tone(1))
 	if is_instance_valid(ghost) and hover>=0:
-		var home: Vector3=run.mount_place(hover)
-		var out:=Vector3(-1 if hover==0 else 1,0,0)
 		var away:=5.0+1.5*sin(clock*3.2)
 		var shine:=.55
 		if settling>=0:
@@ -364,14 +380,17 @@ func _process(dt: float) -> void:
 			var t:=clampf(settle_time/.18,0,1)
 			away=lerpf(5.0,0.0,t*t)
 			shine=lerpf(.55,2.0,t) if t<1 else maxf(0,2.0-(settle_time-.18)*8)
-		ghost.position=home+out*away+Vector3(0,0,away*1.6)
-		ghost_mat.set_shader_parameter("left_tint",tone(hover))
-		ghost_mat.set_shader_parameter("left_glow",shine)
+		ghost.spread=1.0+away*.045
+		ghost.place(run.w.player.branch,run.w.player.form,1.0)
+		ghost_mat.set_shader_parameter("inner_tint",tone(hover))
+		ghost_mat.set_shader_parameter("inner_glow",shine)
+	for rig in fitted+[ghost]:
+		if is_instance_valid(rig): rig.advance(dt,run.w.reduce_fx)
 	for side in 2:
 		if fitted[side]: fitted[side].visible=not (side==hover and is_instance_valid(ghost))
 	for i in 2:
 		var holder: Node3D=tile_art[i][0].get_node_or_null("Part")
-		if holder: holder.rotation=Vector3(-.5,(.6*sin(clock*1.3) if i==picked and not run.w.reduce_fx else .35),0)
+		if holder: holder.rotation=Vector3(-.35,(.6*sin(clock*1.3) if i==picked and not run.w.reduce_fx else .35),0)
 	lines.queue_redraw()
 	if settling>=0 and settle_time>.42:
 		var side:=settling
@@ -384,11 +403,12 @@ func draw_lines() -> void:
 		var bright: bool=side==hover
 		var color:=tone(side)
 		color.a=.95 if bright else .4
-		var spot:=camera.unproject_position(run.mount_place(side))
 		var edge:=Vector2(250 if side==0 else STAGE.x-250,106)
 		var elbow:=Vector2(edge.x+(26 if side==0 else -26),106)
-		lines.draw_polyline(PackedVector2Array([edge,elbow,spot+(elbow-spot).normalized()*30]),color,2.0 if bright else 1.2,true)
-		var radius:=30.0+(2.0*sin(clock*6) if bright else 0.0)
-		for quarter in 4:
-			var from:=quarter*PI/2+.28+(clock*.7 if bright and not run.w.reduce_fx else 0.0)
-			lines.draw_arc(spot,radius,from,from+PI/2-.56,14,color,3.0 if bright else 1.6,true)
+		for wing in 2:
+			var at:=camera.unproject_position(spot(side,wing))
+			var radius:=23.0+(1.5*sin(clock*6) if bright else 0.0)
+			if wing==side: lines.draw_polyline(PackedVector2Array([edge,elbow,at+(elbow-at).normalized()*radius]),color,2.0 if bright else 1.2,true)
+			for quarter in 4:
+				var from:=quarter*PI/2+.28+(clock*.7 if bright and not run.w.reduce_fx else 0.0)
+				lines.draw_arc(at,radius,from,from+PI/2-.56,12,color,2.6 if bright else 1.3,true)

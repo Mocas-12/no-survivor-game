@@ -1,6 +1,6 @@
 # No Survivor Game
 
-[ブラウザで遊ぶ](https://mocas-12.github.io/no-survivor-game/?v=beam-20261230) · [English](./README.md) · [简体中文](./README.zh-CN.md)
+[ブラウザで遊ぶ](https://mocas-12.github.io/no-survivor-game/?v=orbit-20261230) · [English](./README.md) · [简体中文](./README.zh-CN.md)
 
 三幕のSFサバイバルシューティング。武器の組み合わせ、分岐する機体、変形するボス。
 

@@ -74,7 +74,7 @@ func run():
  run.cycle_source();check(run.burst_source==locked_source,'Active burst cannot swap its behavior mid-effect')
  run.burst_left=0;run.install('mines');run.install('cannon')
  check(run.parts==['cannon','mines'] and run.mounts.size()==2,'A third part takes the chosen mount and leaves the other')
- check(run.mounts.all(func(m):return m.find_children('*','MeshInstance3D',true,false).size()>0),'Captured hardware has actual enemy mesh geometry')
+ check(run.mounts.all(func(m):return m.find_children('*','MeshInstance3D',true,false).size()>0),'Captured hardware has real mesh geometry')
  run.parts.assign(['mines']);run.burst_source='mines';run.energy=100
  var victim=target(w,p.position+Vector3(0,50,0));var hp: int=victim.health
  run.drop_mine(victim.position,false);run.activate()
@@ -104,14 +104,14 @@ func run():
  var bay=run.panel
  run.parts.assign(['cannon','mines']);run.present('shield')
  check(bay.visible and bay.allowed(0) and bay.allowed(1) and bay.fitted[0]!=null and bay.fitted[1]!=null,'Full wings show both fitted parts and either can be swapped')
- bay.point_at(1);check(bay.hover==1 and is_instance_valid(bay.ghost) and bay.ghost.position.x>0,'Pointing at a wing previews the part on that wing')
+ bay.point_at(1);check(bay.hover==1 and is_instance_valid(bay.ghost) and bay.ghost.station==1 and is_equal_approx(bay.ghost.pods[0].position.x,-bay.ghost.pods[1].position.x),'Pointing at a station previews a symmetrical pair there')
  run.mount(1);check(run.parts==['cannon','shield'] and not bay.visible,'The chosen wing is the one replaced')
  run.present('cannon');check(bay.allowed(0) and not bay.allowed(1) and bay.hover==0,'A duplicate can only reinforce the wing that carries it')
  run.recycle_offer()
  run.parts.clear();run.present('mines');run.mount(1)
- check(run.part_at(1)=='mines' and run.part_at(0)=='' and run.mounts[0].position.x>0,'A first part can go on the right wing')
+ check(run.part_at(1)=='mines' and run.part_at(0)=='' and run.mounts[0].station==1,'A first part can go on the outer station')
  run.present('cannon');check(bay.hover==0,'The free wing is suggested first')
- run.mount(0);check(run.parts==['cannon','mines'] and run.mounts[0].position.x<0,'Filling the left wing keeps the right part in place')
+ run.mount(0);check(run.parts==['cannon','mines'] and run.mounts[0].station==0 and run.mounts[1].station==1,'Filling the inner station keeps the outer part in place')
  run.lone_side=0
  run.parts.assign(['cannon'])
  run.pending.clear();run.present('shield')

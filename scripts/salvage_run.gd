@@ -2,6 +2,8 @@ extends Node3D
 ## Run-local salvage, burst and opportunities. Physics effects never recurse.
 const TXT=preload('res://scripts/module_readout.gd')
 const FX=preload('res://scripts/precision_fx.gd')
+const FIELD=preload('res://scripts/field_quad.gd')
+const RIG=preload('res://scripts/salvage_rig.gd')
 const PARTS={
  'cannon':['敌舰重炮','Captured cannon','周期贯穿重弹 / 爆发连续齐射','Periodic piercing rounds / burst barrage',1],
  'mines':['感应弹仓','Mine rack','沿尾流布雷 / 爆发引爆雷场','Lay mines / burst detonates the field',2],
@@ -12,7 +14,7 @@ const PARTS={
 var w: Node
 var parts: Array[String]=[]
 var pickups: Array[Dictionary]=[]
-var mounts: Array[Node3D]=[]
+var mounts: Array[Node3D]=[]   # salvage_rig.gd, one mirrored pair per part
 var energy:=45.0
 var burst_left:=0.0
 var burst_pulses:=0.0
@@ -25,7 +27,7 @@ var pending: Array[String]=[]
 var panel: PanelContainer   # retrofit_bay.gd
 var offered: Array[String]=[]
 var chosen:=0         # which offered part goes onto the wing
-var lone_side:=0      # wing carrying the part while only one is fitted
+var lone_side:=0      # station in use while only one part is fitted: 0 inner, 1 outer
 var hud: Label
 var burst_button: Button
 var source_button: Button
@@ -41,8 +43,13 @@ var collected:=0
 var bursts:=0
 var events_seen: Array[String]=[]
 var shield_ready:=false
+var pulling:=0      # items the tractor is reeling in right now
 var _ui_tick:=0.0
 var guard_visual: MeshInstance3D
+var guard_open:=0.0
+var guard_hits: Array=[Vector4(0,0,9,0),Vector4(0,0,9,0)]
+var tractor_visual: MeshInstance3D
+var tethers: Array=[]
 var gap_until:=0.0
 var gap_side:=1.0
 var support_until:=0.0
@@ -51,16 +58,10 @@ func _ready():
  w=get_parent()
  process_mode=Node.PROCESS_MODE_ALWAYS
  build_ui()
- guard_visual=MeshInstance3D.new()
- var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
- for i in 12:
-  var a: float=float(i)/12*PI
-  var b: float=float(i+1)/12*PI
-  for point in [Vector3.ZERO,Vector3(cos(a)*68,sin(a)*28,0),Vector3(cos(b)*68,sin(b)*28,0)]: st.add_vertex(point)
- guard_visual.mesh=st.commit()
- var shield_mat:=StandardMaterial3D.new();shield_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
- shield_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;shield_mat.albedo_color=Color(.25,.8,.95,.22);shield_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
- guard_visual.material_override=shield_mat;w.add_child(guard_visual);guard_visual.hide()
+ guard_visual=FIELD.new().setup(0,Vector2(210,210),RIG.TINT.shield,7);w.add_child(guard_visual);guard_visual.hide()
+ tractor_visual=FIELD.new().setup(2,Vector2(300,300),RIG.TINT.tractor,-8);w.add_child(tractor_visual);tractor_visual.hide()
+ for i in 4:
+  var tether=FIELD.new().setup(3,Vector2(1,1),RIG.TINT.tractor,2);w.add_child(tether);tether.hide();tethers.append(tether)
 func allowed() -> bool:
  return not w.start_panel.visible and not w.dying and not get_tree().paused and not w.victory_panel.visible and not w.game_over_panel.visible
 func build_ui():
@@ -125,12 +126,14 @@ func _process(dt):
  burst_button.visible=showing and not w.pause_panel.visible and not w.levelup_panel.visible and not w.director.choosing and not panel.visible and not w.campaign.panel.visible
  hud.visible=burst_button.visible;event_label.visible=burst_button.visible
  source_button.visible=burst_button.visible
+ var hull: Node3D=w.player.model
  for mount in mounts:
-  if is_instance_valid(mount): mount.visible=not w.dying
+  if is_instance_valid(mount) and is_instance_valid(hull):
+   # Pods are bolted to the airframe: they bank, recoil and blink with it.
+   mount.visible=not w.dying and hull.visible;mount.rotation=hull.rotation;mount.position=hull.position
  for pickup in pickups:
   pickup.node.visible=not w.dying and not w.victory_panel.visible
- guard_visual.visible=showing and ('shield' in parts and shield_ready or burst_left>0 and burst_kind()=='reflect')
- guard_visual.position=w.player.position+Vector3(0,45,7)
+ show_fields(dt,showing)
  if not allowed(): return
  if is_instance_valid(support_node):
   if w.run_time>=support_until: support_node.queue_free();support_node=null
@@ -139,9 +142,7 @@ func _process(dt):
   for enemy in get_tree().get_nodes_in_group('mobs'):
    if not enemy.dead and enemy.get('kind') in ['normal','swift','fast'] and absf(enemy.position.x-gap_side*350)<150:
     enemy.position.x=move_toward(enemy.position.x,gap_side*150,dt*120)
- # Settles back after recoil, and follows the wing when the hull evolves.
- for i in mounts.size():
-  if is_instance_valid(mounts[i]): mounts[i].position=mounts[i].position.lerp(mount_place(side_of(i)),minf(1,dt*16))
+ for rig in mounts: animate(rig,dt)
  if not pending.is_empty() and not w.director.choosing:
   present(pending.pop_front());return
  burst_left=maxf(0,burst_left-dt)
@@ -155,13 +156,18 @@ func _process(dt):
  if w.player.modules.has('tail_battery') and tail_travel>=220:
   tail_travel-=220;side_volley()
  if 'bomber' in parts and travel>=300:
-  travel-=300;drop_mine(w.player.position-Vector3(0,25,0),true)
- if 'cannon' in parts and ready('cannon',1.5): fire_round(w.player.position,Vector3.UP,'rail',w.player.damage*4)
- if 'mines' in parts and ready('mines',1.6): drop_mine(w.player.position,false)
+  travel-=300;nudge('bomber');drop_mine(w.player.position-Vector3(0,25,0),true)
+ if 'cannon' in parts and ready('cannon',1.5):
+  nudge('cannon');fire_round(w.player.position,Vector3.UP,'rail',w.player.damage*4)
+ if 'mines' in parts and ready('mines',1.6):
+  nudge('mines')
+  if rig_for('mines'): rig_for('mines').spin_goal+=TAU/6
+  drop_mine(w.player.position,false)
+ pulling=0
  if 'tractor' in parts:
   for group in ['gems','salvage_pickups']:
    for item in get_tree().get_nodes_in_group(group):
-    if item.position.distance_to(w.player.position)<230: item.position=item.position.move_toward(w.player.position,dt*95)
+    if item.position.distance_to(w.player.position)<230: item.position=item.position.move_toward(w.player.position,dt*95);pulling+=1
  if 'shield' in parts: shield_ready=fmod(w.run_time,5)<1.1
  if burst_left>0:
   burst_pulses-=dt
@@ -201,8 +207,6 @@ func ready(id: String,seconds: float) -> bool:
 func fire_round(pos: Vector3,direction: Vector3,weapon: String,damage: int):
  if w.player.BulletScript.active_count>220: return null
  var b=w.player.new_round();b.launch(damage,w.player.element,1,0,0,0,1,pos,direction)
- for i in mounts.size():
-  if is_instance_valid(mounts[i]): mounts[i].position.y=mount_place(side_of(i)).y-5
  b.source_player=w.player;b.damage_channel='salvage';b.catalyst=w.player.catalyst
  b.get_node('Mesh').mesh=preload('res://scripts/weapon_projectile.gd').player_mesh(weapon,b.element,b.catalyst)
  b.get_node('Mesh').material_override=null
@@ -234,6 +238,7 @@ func hit(target,b):
    FX.pulse(w,target.position,Color('ffd18a'),55,false,.2,6)
    w.play_sfx('heavy_hit',-12,.06)
  if 'splitter' in parts and ('boss_id' in target or target.get('elite')==true) and ready('clone',.6):
+  nudge('splitter')
   for angle in [-.32,.32]: fire_round(w.player.position,Vector3.UP.rotated(Vector3.BACK,angle),'pulse',w.player.damage)
 func enemy_killed(enemy):
  add_energy(2.5)
@@ -243,6 +248,9 @@ func block_projectile(shot) -> bool:
  if not ahead or shot.position.distance_to(w.player.position)>80: return false
  if not ((burst_left>0 and burst_kind()=='reflect') or ('shield' in parts and shield_ready)): return false
  var direction: Vector3=-shot.dir
+ nudge('shield')
+ var local: Vector3=(shot.position-guard_visual.position)/105.0
+ guard_hits.push_front(Vector4(local.x,local.y,0,0));guard_hits.resize(2)
  fire_round(shot.position,direction,'rail',w.player.damage*3)
  add_energy(.5)
  FX.pulse(w,shot.position,Color('8be4ed'),32,false,.18,6)
@@ -296,19 +304,8 @@ func mark_drop(enemy,id: String):
  enemy.died.connect(func(pos,_v,_c,_hp):spawn_pickup.call_deferred(pos,id))
  var label:=Label3D.new();label.text=TXT.pick('可抢装','SALVAGE');label.font_size=30;label.pixel_size=.6;label.position=Vector3(0,45,15);enemy.add_child(label)
 func hardware(id: String) -> Node3D:
- var hull=preload('res://scripts/blender_hostiles.gd').build('boss',int(PARTS[id][4]),65,false)
- var selected: Node3D
- for node in hull.find_children('*','MeshInstance3D',true,false):
-  if 'Weapon' in node.name or 'Shield' in node.name or 'Bay' in node.name: selected=node;break
- var result:=Node3D.new()
- if selected:
-  var mesh=selected.duplicate();mesh.transform=selected.transform;result.add_child(mesh)
-  var bounds=preload('res://scripts/blender_fleet.gd').visible_bounds(result)
-  mesh.position-=bounds.get_center();result.scale=Vector3.ONE*(30/maxf(1,bounds.size.length()));result.rotation.x=PI/2
- else:
-  result.add_child(hull)
-  hull.scale=Vector3.ONE*.4
- if selected: hull.free()
+ var result: Node3D=RIG.pod(id)
+ result.scale=Vector3.ONE*.8
  return result
 func spawn_pickup(pos: Vector3,id: String):
  if w.dying or pickups.size()>=3: return
@@ -331,13 +328,55 @@ func present(id: String):
  offered.assign([id,PARTS.keys()[(PARTS.keys().find(id)+1+randi()%4)%6]])
  chosen=0;panel.open()
  w.director.refresh_hud();get_tree().paused=true;w.get_node('TouchUI').reset();w.pause_button.hide()
-## Wing 0 is left, 1 is right. One lone part may sit on either.
+## Station 0 is the inner pair of hardpoints, 1 the outer pair, so the ship always stays symmetrical.
 func side_of(index: int) -> int: return lone_side if parts.size()==1 else index
 func part_at(side: int) -> String:
  for i in parts.size():
   if side_of(i)==side: return parts[i]
  return ''
-func mount_place(side: int) -> Vector3: return preload('res://scripts/hardpoints.gd').place(w.player.branch if w.player.branch!='' else 'common',w.player.form,side)
+## The deflector unfolds and folds; the tractor shows its field and a tether to each item it is pulling.
+func show_fields(dt: float,showing: bool):
+ var guarding: bool='shield' in parts and shield_ready or burst_left>0 and burst_kind()=='reflect'
+ if not get_tree().paused:
+  guard_open=move_toward(guard_open,1.0 if guarding else 0.0,dt*6)
+  for i in 2: guard_hits[i].z+=dt
+ guard_visual.visible=showing and guard_open>.01
+ guard_visual.position=w.player.position+Vector3(0,-4,7)
+ if guard_visual.visible:
+  guard_visual.put('open',guard_open);guard_visual.put('strength',.55 if w.reduce_fx else 1.0)
+  guard_visual.put('impact_a',guard_hits[0]);guard_visual.put('impact_b',guard_hits[1])
+ tractor_visual.visible=showing and 'tractor' in parts
+ tractor_visual.position=w.player.position+Vector3(0,14,-8)
+ tractor_visual.put('strength',(.9 if pulling>0 else .22)*(.5 if w.reduce_fx else 1.0))
+ var used:=0
+ if tractor_visual.visible:
+  for group in ['gems','salvage_pickups']:
+   for item in get_tree().get_nodes_in_group(group):
+    var line: Vector3=item.position-w.player.position
+    if used<tethers.size() and line.length()<230 and line.length()>34:
+     var tether=tethers[used];used+=1
+     tether.show();tether.position=w.player.position+line*.5+Vector3(0,0,2)
+     tether.rotation.z=atan2(line.y,line.x)-PI/2;tether.scale=Vector3(15,line.length()-20,1)
+ for i in range(used,tethers.size()): tethers[i].hide()
+func rig_for(id: String) -> Node3D:
+ for rig in mounts:
+  if is_instance_valid(rig) and rig.id==id: return rig
+ return null
+func nudge(id: String,amount:=1.0):
+ var rig:=rig_for(id)
+ if rig: rig.pulse(amount)
+## Readiness drives the light and the moving parts, so a system shows what it is about to do.
+func animate(rig,dt: float):
+ if not is_instance_valid(rig): return
+ match rig.id:
+  'cannon': rig.power=1.0-clampf(float(cooldowns.get('cannon',0))/1.5,0,1)
+  'mines': rig.power=1.0-clampf(float(cooldowns.get('mines',0))/1.6,0,1)
+  'shield': rig.power=move_toward(rig.power,1.0 if shield_ready or (burst_left>0 and burst_kind()=='reflect') else .12,dt*5)
+  'tractor': rig.power=move_toward(rig.power,1.0 if pulling>0 or (burst_left>0 and burst_kind()=='gather') else .3,dt*3)
+  'bomber': rig.power=clampf(travel/300,0,1)
+  'splitter': rig.power=1.0-clampf(float(cooldowns.get('clone',0))/.6,0,1)*.6
+ rig.place(w.player.branch,w.player.form,minf(1,dt*10))
+ rig.advance(dt,w.reduce_fx)
 func best_side(id: String) -> int:
  for wanted in [id,'']:
   for side in 2:
@@ -370,8 +409,7 @@ func rebuild_mounts():
   if is_instance_valid(mount): mount.queue_free()
  mounts.clear()
  for i in parts.size():
-  var mount=hardware(parts[i]);w.player.add_child(mount);mount.position=mount_place(side_of(i))
-  mount.scale*=1.4;mounts.append(mount)
+  var mount=RIG.new().setup(parts[i],side_of(i),w.player.branch,w.player.form);w.player.add_child(mount);mount.advance(0);mounts.append(mount)
 func select(index: int):
  if panel.visible and index<offered.size(): chosen=index
 func recycle_offer():

@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bup4wr2ccdbl3"
-path="res://.godot/imported/sky-1.png-555f4b663226eed3c9b50d4c51a3bbe5.ctex"
+uid="uid://bncr8bp7orxfg"
+path="res://.godot/imported/cloud.png-ceeec214ca3b7c27689a806ff33f069d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/campaign/flight-v2/sky-1.png"
-dest_files=["res://.godot/imported/sky-1.png-555f4b663226eed3c9b50d4c51a3bbe5.ctex"]
+source_file="res://assets/campaign/space/cloud.png"
+dest_files=["res://.godot/imported/cloud.png-ceeec214ca3b7c27689a806ff33f069d.ctex"]
 
 [params]
 
 compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.92
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

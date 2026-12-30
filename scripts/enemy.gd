@@ -75,20 +75,7 @@ func make_elite() -> void:
 	max_hp=health
 	score_value=80
 	speed=55
-	var halo:=MeshInstance3D.new()
-	var mesh:=TorusMesh.new()
-	mesh.inner_radius=37
-	mesh.outer_radius=40
-	mesh.rings=32
-	mesh.ring_segments=8
-	halo.mesh=mesh
-	halo.rotation.x=PI/2
-	halo.position.z=8
-	var material:=StandardMaterial3D.new()
-	material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color=Color("e7bf78")
-	halo.material_override=material
-	model.add_child(halo)
+	model.add_child(preload("res://scripts/field_quad.gd").new().setup(1,Vector2(168,168),Color("ffb653"),-14))
 
 # Boss 波数越高，敌机血量越厚（复合成长：对冲玩家后期 DPS，维持清场压力）
 func apply_tier(tier: int):
@@ -142,11 +129,18 @@ func _physics_process(delta):
 			if fmod(phase_t, 1.35) > 1.0:
 				vel = Vector3.ZERO
 			if elite and position.y<140: vel.y=0
-	velocity = vel
+	velocity = vel+shove
+	shove*=exp(-SETTLE*delta)
+	if model.has_method("steer"): model.steer(velocity,delta)
 	if has_meta("salvage_carrier"):
 		velocity=Vector3(0,-14,0) if get_meta("first_salvage",false) else Vector3(65,-5,0)
 		if position.x>600: queue_free();return
 	move_and_slide()
+	# A shoved craft hands part of its momentum to whatever it runs into.
+	if shove.length()>60:
+		for i in get_slide_collision_count():
+			var other=get_slide_collision(i).get_collider()
+			if other and other.has_method("knockback") and not "boss_id" in other: other.knockback(shove/SETTLE*.45);shove*=.5
 
 	# 飞出屏幕底部即回收（正常弹幕游戏：漏过的敌机直接离场）
 	if position.y < -420.0:
@@ -184,8 +178,11 @@ func slow_down(t: float, strength := 0.45):
 	slow_strength = strength
 	slow_timer = maxf(slow_timer, t)
 
+const SETTLE:=9.0
+var shove:=Vector3.ZERO
+## Pushes the craft `v` units in total, as momentum that bleeds off rather than a jump.
 func knockback(v: Vector3):
-	global_position += v
+	shove=(shove+v*SETTLE).limit_length(1100)
 
 func take_damage(amount):
 	if dead:
@@ -212,6 +209,7 @@ func die():
 	TACTICAL.split(self)
 	set_physics_process(false)
 	$Collision.set_deferred("disabled", true)
+	if world.get("impulses")!=null: world.impulses.shatter(self,velocity)
 	died.emit(global_position, score_value, fx_color, max_hp)
 	# The shared layered death effect is emitted by the world from this signal.
 	$ExplosionParticles.emitting = false

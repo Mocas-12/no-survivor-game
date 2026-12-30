@@ -99,13 +99,9 @@ static func _morph_cocoon(w, form, accent: Color) -> void:
 	sm.radius = 30.0
 	sm.height = 60.0
 	cocoon.mesh = sm
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(CYAN.r, CYAN.g, CYAN.b, 0.0)
-	m.emission_enabled = true
-	m.emission = CYAN
-	m.emission_energy_multiplier = 2.2
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://scripts/energy_shell.gdshader")
+	m.set_shader_parameter("tint", Color(CYAN.r, CYAN.g, CYAN.b, 0.0))
 	cocoon.material_override = m
 	cocoon.position = w.player.position
 	w.add_child(cocoon)
@@ -116,11 +112,10 @@ static func _morph_cocoon(w, form, accent: Color) -> void:
 
 	var tw := cocoon.create_tween()
 	# 包裹：茧体胀起并显现（节奏压缩：拾取 → 破茧全程约 1 秒，不再长时间小机体）
-	tw.tween_property(m, "albedo_color:a", 0.22, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(m, "shader_parameter/tint", Color(CYAN.r, CYAN.g, CYAN.b, 0.42), 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.parallel().tween_property(cocoon, "scale", Vector3.ONE * 1.32, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	# 茧色渐变 → 新形态的主题色（形态特征预兆）
-	tw.tween_property(m, "albedo_color", Color(accent.r, accent.g, accent.b, 0.22), 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.parallel().tween_property(m, "emission", accent, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(m, "shader_parameter/tint", Color(accent.r, accent.g, accent.b, 0.42), 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	# 两次快速重塑脉冲：新形态在茧内逐次成形
 	for i in 2:
 		tw.tween_property(cocoon, "scale", Vector3.ONE * (1.24 + 0.1 * i), 0.09).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -346,17 +341,7 @@ static func _motes(w, col: Color, amount: int, life: float, ring_radius: float, 
 	p.initial_velocity_max = vel_max
 	p.scale_amount_min = smin
 	p.scale_amount_max = smax
-	var m := SphereMesh.new()
-	m.radius = 2.2
-	m.height = 4.4
-	var mm := StandardMaterial3D.new()
-	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mm.vertex_color_use_as_albedo = true
-	mm.emission_enabled = true
-	mm.emission = col
-	mm.emission_energy_multiplier = 2.2
-	m.material = mm
+	var m := preload("res://scripts/fx.gd").soft_particle(col, 4.2)
 	p.mesh = mesh if mesh != null else m
 	var g := Gradient.new()
 	g.colors = PackedColorArray([Color(col.r, col.g, col.b, 0.95), Color(col.r, col.g, col.b, 0.0)])
