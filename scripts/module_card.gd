@@ -31,18 +31,19 @@ func build() -> void:
 	var header := HBoxContainer.new()
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(header)
-	category = label(header,12,Color("b3c8d4"))
+	var touch := DisplayServer.is_touchscreen_available()   # phones show the canvas at about half size
+	category = label(header,15 if touch else 12,Color("b3c8d4"))
 	category.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	badge = label(header,11,Color("efd39b"))
+	badge = label(header,15 if touch else 11,Color("efd39b"))
 	artwork = TextureRect.new()
 	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	artwork.custom_minimum_size = Vector2(0,138)
 	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	artwork.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	content.add_child(artwork)
-	title_label = label(content,21,Color("edf5f7"))
+	title_label = label(content,24 if touch else 21,Color("edf5f7"))
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caption = label(content,14,Color("b2c5d0"))
+	caption = label(content,17 if touch else 14,Color("b2c5d0"))
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caption.max_lines_visible = 2
@@ -51,7 +52,7 @@ func build() -> void:
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.modulate = Color("355364")
 	content.add_child(line)
-	detail = label(content,16,Color("dce7ed"))
+	detail = label(content,18 if touch else 16,Color("dce7ed"))
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	detail.max_lines_visible = 5

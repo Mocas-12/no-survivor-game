@@ -15,7 +15,7 @@ func run() -> void:
 		for i in 6:
 			var id: int=i if role=="enemy" else i+1
 			var model:=MB.build_enemy(H.ENEMIES[i]) if role=="enemy" else MB.build_boss(id)
-			var length: float=MB.ENEMY_SHIPS[H.ENEMIES[i]][2] if role=="enemy" else MB.BOSS_SHIPS[id][2]
+			var length: float=MB.ENEMY_HULLS[H.ENEMIES[i]][0] if role=="enemy" else MB.BOSS_HULLS[id][0]
 			var bounds:=F.visible_bounds(model)
 			check(absf(maxf(bounds.size.x,bounds.size.y)-length)<.01,"normalized hostile extent")
 			check(model.scale==Vector3.ONE,"hit animation wrapper unit scale")

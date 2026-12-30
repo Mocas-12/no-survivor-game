@@ -8,7 +8,6 @@ extends Node3D
 @export var enemy_bullet_scene: PackedScene = preload("res://scenes/enemy_bullet.tscn")
 @export var boss_scene: PackedScene = preload("res://scenes/boss.tscn")
 
-const BGM := preload("res://assets/sounds/bgm.wav")
 const MB := preload("res://scripts/model_builder.gd")
 const I18n := preload("res://scripts/i18n.gd")
 const SaveGame := preload("res://scripts/save.gd")
@@ -131,7 +130,9 @@ var star_tex_h := [1024.0, 512.0, 512.0, 512.0]
 
 # 升级卡池（upgrades.gd），每次升级随机抽 3 张
 var upgrade_pool = []
-var bgm_player: AudioStreamPlayer
+var music: Node                  # 三幕 / Boss 曲目淡入淡出（music_director.gd）
+var layout: Node                 # 全面屏贴边与触屏放大（screen_layout.gd）
+var coach: Control               # 首次遇到机制时的一次性提示（hint_coach.gd）
 
 func _ready():
 	Engine.time_scale = 1.0
@@ -143,7 +144,6 @@ func _ready():
 		return
 	# 预热基础舰与敌人资源；分支舰体按需共享加载。
 	MB.warm_up()
-	if preload("res://scripts/blender_fleet.gd").enabled: print("BLENDER_FLEET_ACTIVE")
 	_setup_audio_buses()
 	# 音效播放器对象池（暂停菜单/开始面板期间音效不中断）
 	for i in 14:
@@ -176,7 +176,7 @@ func _ready():
 		if high_score > 0:
 			lines = I18n.T("high") % high_score
 		if bool(data.get("omega", false)):
-			lines += ("\n" if lines != "" else "") + "🏆 " + I18n.T("start_omega")
+			lines += ("\n" if lines != "" else "") + I18n.T("start_omega")
 		start_high_label.text = lines
 	else:
 		start_high_label.hide()
@@ -221,17 +221,6 @@ func _ready():
 	# 手机摇杆输入接入玩家
 	$TouchUI.moved.connect(func(d): player.touch_move = d)
 
-	# 背景音乐：导入时已设置无缝循环（bgm.wav.import loop_mode=1），播完自动重播作为保险。
-	# 初始即播放且不受暂停影响（桌面端立即可闻）；网页端受浏览器手势限制，点击开始后自动接上
-	bgm_player = AudioStreamPlayer.new()
-	bgm_player.stream = BGM
-	bgm_player.volume_db = -11.0
-	bgm_player.bus = &"Music"
-	bgm_player.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(bgm_player)
-	bgm_player.finished.connect(func(): bgm_player.play())
-	bgm_player.play()
-
 	update_ui()
 	game_over_panel.hide()
 	victory_panel.hide()
@@ -258,6 +247,14 @@ func _ready():
 	$UI.move_child(hurt_overlay,0)
 	hurt_overlay.setup(self)
 	preload("res://scripts/settings_ui.gd").install(self)
+	music=preload("res://scripts/music_director.gd").new()
+	add_child(music)
+	layout=preload("res://scripts/screen_layout.gd").new()
+	add_child(layout)
+	layout.setup(self)
+	coach=preload("res://scripts/hint_coach.gd").new()
+	$UI.add_child(coach)
+	coach.setup(self)
 
 func _process(delta):
 	# 多层星空向下滚动（UV 偏移驱动）
@@ -620,7 +617,7 @@ func _notification(what):
 		if campaign and campaign.stress: return
 		_open_pause()
 
-# ✦ 胜利结算：OMEGA 击破演出落定后弹出（战绩回顾 + 徽章 + 无尽/重开选择）
+# ◇ 胜利结算：OMEGA 击破演出落定后弹出（战绩回顾 + 徽章 + 无尽/重开选择）
 func _show_victory():
 	# 演出窗口内若正在选进化 / 改装 / 委托，等玩家选完再结算，避免两个面板叠在一起
 	while is_inside_tree() and ((director and director.choosing) or (salvage and salvage.panel.visible) or (campaign and campaign.panel.visible)):
@@ -672,6 +669,7 @@ func _open_pause():
 
 func _close_pause():
 	pause_panel.hide()
+	director.refresh_hud()
 	if not dying:
 		pause_button.show()
 	get_tree().paused = false
@@ -812,9 +810,8 @@ func _on_start_pressed():
 	start_panel.hide()
 	pause_button.show()
 	get_tree().paused = false
-	# 无条件重启 BGM：网页端此刻才拿到音频手势（此前的 play 可能被浏览器挂起），
-	# 桌面端音乐随开战从头播放
-	bgm_player.play()
+	# 网页端此刻才拿到音频手势，从头播放当前曲目
+	music.unlock()
 	_request_web_fullscreen()
 
 func _request_web_fullscreen():

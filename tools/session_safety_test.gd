@@ -33,7 +33,7 @@ func run() -> void:
 	var w=await fresh()
 	check(is_equal_approx(w.music_volume,.5),"Stored music volume is restored")
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")),"Zero effects volume mutes the bus")
-	check(w.bgm_player.bus==&"Music" and w._sfx_pool[0].bus==&"SFX","Players use their own buses")
+	check(w.music.decks[0].bus==&"Music" and w._sfx_pool[0].bus==&"SFX","Players use their own buses")
 
 	w.score=5000
 	w.omega_slain=true

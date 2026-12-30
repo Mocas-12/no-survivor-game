@@ -120,7 +120,9 @@ func _physics_process(delta):
 		# 同屏弹幕下实质更难；手感以真机复核为准（评估结论：平台机动性对等化）
 		position += Vector3(touch_move.x, -touch_move.y, 0.0) * speed * 1.9 * delta
 	else:
-		var target := Vector3(m.x - 576.0, 324.0 - m.y, 0.0)
+		# 画布 1 像素 = 战场 1 单位；宽屏时以真实画面中心为原点
+		var half: Vector2 = get_viewport().get_visible_rect().size * 0.5
+		var target := Vector3(m.x - half.x, half.y - m.y, 0.0)
 		position = position.move_toward(target, follow_speed * delta)
 	position.x = clampf(position.x, -550.0, 550.0)
 	position.y = clampf(position.y, -298.0, 298.0)
@@ -134,10 +136,9 @@ func _physics_process(delta):
 		elif use_touch:
 			bank = -touch_move.x * 0.3
 		else:
-			bank = clampf((m.x - 576.0 - position.x) * 0.0015, -0.3, 0.3)
+			bank = clampf((m.x - get_viewport().get_visible_rect().size.x * 0.5 - position.x) * 0.0015, -0.3, 0.3)
 		model.rotation.z = lerpf(model.rotation.z, bank, minf(10.0 * delta, 1.0))
-		if preload("res://scripts/blender_fleet.gd").enabled:
-			model.rotation.y=lerpf(model.rotation.y,-bank*.55,minf(8.0*delta,1.0))
+		model.rotation.y=lerpf(model.rotation.y,-bank*.55,minf(8.0*delta,1.0))
 
 	if hit_flash > 0.0:
 		hit_flash = maxf(0.0, hit_flash - delta * 2.9)
@@ -168,8 +169,8 @@ func _physics_process(delta):
 		heavy.pierce_left = 3
 		heavy.source_player=self
 		heavy.damage_channel="siege_heavy"
-		heavy.get_node("Mesh").mesh=preload("res://scripts/weapon_projectile.gd").mesh("rail","normal")
-		heavy.get_node("Mesh").scale=Vector3(1.8,2.8,1.8)
+		heavy.get_node("Mesh").mesh=preload("res://scripts/weapon_projectile.gd").player_mesh("rail","normal")
+		heavy.get_node("Mesh").scale=Vector3(1.9,1.7,1.9)
 		heavy_timer=2.0 if modules.has("heavy_core") else 1.6
 	# 全自动射击：只需专注走位躲弹幕
 	fire_timer -= delta

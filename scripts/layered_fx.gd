@@ -90,6 +90,37 @@ func ice(pos: Vector3,velocity: Vector3,delay: float,duration: float):
 	m.material_override=ice_material
 	layers[cursor-1].size.z=rng.randf_range(9,15)
 
+static var fragments: Array[ArrayMesh]=[]
+static var fragment_material: StandardMaterial3D
+## Torn armour: small faceted shards that keep the hull's metal response and glow at the edges.
+func chunk(pos: Vector3,velocity: Vector3,duration: float):
+	if fragments.is_empty():
+		var source:=RandomNumberGenerator.new();source.seed=91
+		for k in 4:
+			var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var rim: Array=[]
+			var sides:=4+k%3
+			for i in sides:
+				var a:=TAU*i/sides
+				rim.append(Vector3(cos(a),sin(a),0)*source.randf_range(.45,1.0))
+			for i in sides:
+				var a: Vector3=rim[i];var b: Vector3=rim[(i+1)%sides]
+				for z in [.22,-.22]:
+					var tri: Array=[Vector3(0,0,z*1.6),a+Vector3(0,0,z),b+Vector3(0,0,z)]
+					if z>0: tri.reverse()
+					for v in tri: st.add_vertex(v)
+				for v in [a+Vector3(0,0,.22),b+Vector3(0,0,.22),b-Vector3(0,0,.22),a+Vector3(0,0,.22),b-Vector3(0,0,.22),a-Vector3(0,0,.22)]: st.add_vertex(v)
+			st.generate_normals();fragments.append(st.commit())
+		fragment_material=StandardMaterial3D.new()
+		fragment_material.albedo_color=Color(.23,.22,.22);fragment_material.metallic=.8;fragment_material.roughness=.42
+		fragment_material.cull_mode=BaseMaterial3D.CULL_DISABLED
+		fragment_material.emission_enabled=true;fragment_material.emission=Color(1,.34,.08);fragment_material.emission_energy_multiplier=.35
+	var size:=rng.randf_range(3.0,7.5)
+	var m=layer(6,pos,velocity,Vector2(size,size*rng.randf_range(.5,1.0)),0,duration,Color.WHITE,rng.randf()*TAU,fragments[rng.randi()%fragments.size()])
+	m.material_override=fragment_material
+	layers[cursor-1].size.z=size
+	layers[cursor-1]["spin"]=Vector3(rng.randf_range(-9,9),rng.randf_range(-9,9),rng.randf_range(-6,6))
+
 func arc(to: Vector3,delay:=.02,duration:=.30):
 	var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var direction=to.normalized()
@@ -130,7 +161,21 @@ func recipe():
 		"conduct":
 			for i in (2 if reduced else 4): arc(Vector3(rng.randf_range(-60,60),rng.randf_range(-55,55),0))
 			cloud(Vector3.ZERO,Vector3(0,8,0),55,.08,Color(.39,.44,.67,.22))
-		"explosion", "overload", "melt", "fire":
+		"explosion":
+			# Flash, fireball, pressure ring, tumbling hull fragments, embers, then thin dark smoke.
+			layer(2,Vector3(0,0,5),Vector3.ZERO,Vector2(150,110),0,.16,Color("ffd9a0"))
+			for i in (2 if reduced else 3):
+				cloud(Vector3(rng.randf_range(-13,13),rng.randf_range(-11,11),1+i*.15),Vector3(rng.randf_range(-22,22),rng.randf_range(-10,24),0),rng.randf_range(56,82),i*.035,warm,true)
+			layer(5,Vector3(0,0,-1),Vector3.ZERO,Vector2(120,120),.02,.38,Color("ffb06a"))
+			for i in (2 if reduced else 5):
+				var angle:=rng.randf()*TAU
+				var throw:=Vector3(cos(angle),sin(angle),0)
+				chunk(throw*rng.randf_range(4,14),throw*rng.randf_range(55,150),rng.randf_range(.5,.85))
+			for i in count:
+				var ray:=rng.randf()*TAU
+				spark(Color("ffc27a"),Vector3(cos(ray),sin(ray),0)*rng.randf_range(120,260),.015)
+			if not reduced: cloud(Vector3(0,4,-3),Vector3(rng.randf_range(-10,10),16,0),84,.16,Color(.15,.145,.16,.42))
+		"overload", "melt", "fire":
 			for i in (2 if reduced else 4):
 				cloud(Vector3(rng.randf_range(-15,15),rng.randf_range(-10,10),i*.15),Vector3(rng.randf_range(-15,15),rng.randf_range(8,24),0),rng.randf_range(48,70),i*.025,warm,true)
 			for i in (1 if reduced else 3): cloud(Vector3(rng.randf_range(-10,10),5,-2-i*.1),Vector3(rng.randf_range(-15,15),rng.randf_range(15,30),0),rng.randf_range(58,80),.14+i*.04,Color(.32,.36,.40,.64))
@@ -157,7 +202,13 @@ func advance(dt: float):
 		if not m.visible: continue
 		var pos: Vector3=data.pos;var vel: Vector3=data.velocity
 		m.position=pos+vel*maxf(age-data.delay,0)
-		var growth=1.0+t*.8 if data.mode==0 else (1.0+t*.45 if data.mode==1 else 1.0-t*.25)
+		if data.mode==6:
+			var turn: Vector3=data.spin*(age-data.delay)
+			m.position=pos+vel*(1.0-exp(-(age-data.delay)*2.2))/2.2*1.5
+			m.rotation=Vector3(turn.x,turn.y,data.angle+turn.z)
+			m.scale=data.size*(1.0-smoothstep(.62,1.0,t))
+			continue
+		var growth=.25+1.0*pow(t,.45) if data.mode==5 else 1.0+t*.8 if data.mode==0 else (1.0+t*.45 if data.mode==1 else 1.0-t*.25)
 		m.scale=data.size*growth
 		if data.mode==4:
 			m.scale*=smoothstep(0,.08,t)*(1-smoothstep(.45,1,t))

@@ -345,7 +345,7 @@ func _change_phase(next: int):
 	attack_cd=.9
 	teleport_ready=0
 	var old=model
-	model=preload("res://scripts/blender_hostiles.gd").build("boss",boss_id,MB.BOSS_SHIPS[boss_id][2],true,next)
+	model=preload("res://scripts/blender_hostiles.gd").build("boss",boss_id,MB.BOSS_HULLS[boss_id][0],true,next)
 	add_child(model)
 	model.deployment=0.0
 	model.visible=false

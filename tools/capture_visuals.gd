@@ -77,15 +77,15 @@ func run() -> void:
 		var model := MB.build_player_form(i)
 		model.scale *= 100.0/(115.0+i*1.8)
 		models.append(model)
-	for kind in MB.ENEMY_SHIPS:
+	for kind in MB.ENEMY_HULLS:
 		names.append(kind)
 		var model := MB.build_enemy(kind)
-		model.scale *= 100.0/MB.ENEMY_SHIPS[kind][2]
+		model.scale *= 100.0/MB.ENEMY_HULLS[kind][0]
 		models.append(model)
-	for id in MB.BOSS_SHIPS:
+	for id in MB.BOSS_HULLS:
 		names.append("BOSS-%d" % id)
 		var model := MB.build_boss(id)
-		model.scale *= 100.0/MB.BOSS_SHIPS[id][2]
+		model.scale *= 100.0/MB.BOSS_HULLS[id][0]
 		models.append(model)
 	for i in models.size():
 		var model := models[i]

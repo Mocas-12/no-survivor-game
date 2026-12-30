@@ -25,6 +25,8 @@ var pending: Array[String]=[]
 var panel: PanelContainer
 var buttons: Array[Button]=[]
 var offered: Array[String]=[]
+var title: Label
+var replacing:=''   # hardware waiting for the player to pick a mount
 var hud: Label
 var burst_button: Button
 var source_button: Button
@@ -77,7 +79,7 @@ func build_ui():
  w.get_node('UI').add_child(center);center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  panel=PanelContainer.new();panel.theme=preload('res://scripts/visual_ui.gd').theme();panel.add_theme_stylebox_override('panel',preload('res://scripts/visual_ui.gd').style(Color('102536'),Color('79dce7'),16));panel.custom_minimum_size=Vector2(630,0);center.add_child(panel)
  var box:=VBoxContainer.new();box.add_theme_constant_override('separation',12);panel.add_child(box)
- var title:=Label.new();title.text=TXT.pick('敌舰武装回收 · 选择现场改装','CAPTURED HARDWARE · choose a retrofit');title.add_theme_font_size_override('font_size',23);box.add_child(title)
+ title=Label.new();title.text=TXT.pick('敌舰武装回收 · 选择现场改装','CAPTURED HARDWARE · choose a retrofit');title.add_theme_font_size_override('font_size',23);box.add_child(title)
  for i in 2:
   var button:=Button.new();button.custom_minimum_size=Vector2(590,96);button.pressed.connect(select.bind(i));box.add_child(button);buttons.append(button)
  var skip:=Button.new();skip.text=TXT.pick('拆成能量 · +20爆发能量','Recycle · +20 burst energy');skip.pressed.connect(recycle_offer);box.add_child(skip);buttons.append(skip)
@@ -187,17 +189,18 @@ func _process(dt):
   next_event=w.run_time+randf_range(30,44);opportunity_event()
  if opportunity_until<w.run_time: opportunity=''
 func refresh_hud():
+ var element: String=element_name(w.player.element)+(' + '+element_name(w.player.catalyst) if w.player.catalyst!='' else '') if w.player.element!='normal' else ''
+ hud.text=preload('res://scripts/arsenal.gd').title(w.player.weapon)+(' · '+element if element!='' else '')
  var names: Array=[]
  for id in parts: names.append(part_title(id))
- hud.text=TXT.pick('抢装：','SALVAGE: ')+(' / '.join(names) if names.size() else TXT.pick('击破标记运输舰，靠近回收','Destroy a marked carrier and collect'))
- hud.text+='\n'+TXT.pick('主炮元素：','MAIN ELEMENTS: ')+element_name(w.player.element)+(' + '+element_name(w.player.catalyst) if w.player.catalyst!='' else '')
+ if names.size(): hud.text+='\n'+' / '.join(names)
  burst_button.text=(burst_name()+'\n'+(TXT.pick('爆发中','ACTIVE') if burst_left>0 else (TXT.pick('空格 / 点击释放','SPACE / TAP') if energy>=100 else '%d%%' % roundi(energy))))
  burst_button.disabled=energy<100 or burst_left>0
  burst_button.add_theme_color_override('font_color',Color('e7bf78') if energy>=100 else Color('dce9ed'))
  if not w.player.rule_slots.is_empty():
   var labels: Array=[]
   for id in w.player.rule_slots: labels.append(preload('res://scripts/run_rules.gd').title(id))
-  hud.text+='\n'+TXT.pick('规则：','RULES: ')+' / '.join(labels)
+  hud.text+='\n'+' / '.join(labels)
  source_button.text=TXT.pick('切换爆发方案 ›','Change burst plan ›')
  source_button.disabled=burst_left>0
  event_label.text=opportunity
@@ -210,8 +213,8 @@ func fire_round(pos: Vector3,direction: Vector3,weapon: String,damage: int):
  for mount in mounts:
   if is_instance_valid(mount): mount.position.y=-9
  b.source_player=w.player;b.damage_channel='salvage';b.catalyst=w.player.catalyst
- b.get_node('Mesh').mesh=preload('res://scripts/weapon_projectile.gd').mesh(weapon,b.element)
- b.get_node('Mesh').material_override=preload('res://scripts/weapon_projectile.gd').material(b.element)
+ b.get_node('Mesh').mesh=preload('res://scripts/weapon_projectile.gd').player_mesh(weapon,b.element,b.catalyst)
+ b.get_node('Mesh').material_override=null
  b.pierce_left=4 if weapon=='rail' else 0
  return b
 func side_volley():
@@ -334,18 +337,22 @@ func tick_pickups(dt: float):
   elif item.life<=0 or node.position.y< -380:
    node.queue_free();pickups.remove_at(i)
 func present(id: String):
- offered.assign([id,PARTS.keys()[(PARTS.keys().find(id)+1+randi()%4)%6]])
+ replacing=''
+ title.text=TXT.pick('敌舰武装回收 · 选择现场改装','CAPTURED HARDWARE · choose a retrofit')
+ buttons[2].text=TXT.pick('拆成能量 · +20爆发能量','Recycle · +20 burst energy')
+ if not (offered.size()==2 and offered[0]==id and panel.visible): offered.assign([id,PARTS.keys()[(PARTS.keys().find(id)+1+randi()%4)%6]])
  for i in 2:
   buttons[i].text=part_title(offered[i])+'\n'+PARTS[offered[i]][2 if preload('res://scripts/i18n.gd').lang()=='zh' else 3]
   if offered[i] in parts: buttons[i].text+='\n'+TXT.pick('已装配 · 回收+35能量，修复2装甲','Owned · +35 energy, repair 2 armor')
-  elif parts.size()>=2: buttons[i].text+='\n'+TXT.pick('替换：','Replace: ')+part_title(parts[0])
+  elif parts.size()>=2: buttons[i].text+='\n'+TXT.pick('机翼已满 · 下一步选择换下哪个','Wings full · next, choose what to remove')
  panel.show();buttons[0].grab_focus();w.director.refresh_hud();get_tree().paused=true;w.get_node('TouchUI').reset();w.pause_button.hide()
-func install(id: String):
+func install(id: String,slot:=0):
  burst_source=id
  if id in parts:
   add_energy(35);w.health=mini(w.max_health,w.health+2)
+ elif parts.size()>=2:
+  parts[clampi(slot,0,1)]=id;add_energy(40)
  else:
-  if parts.size()>=2: parts.pop_front();add_energy(20)
   parts.append(id);add_energy(20)
  rebuild_mounts()
 func rebuild_mounts():
@@ -356,10 +363,24 @@ func rebuild_mounts():
   var mount=hardware(parts[i]);w.player.add_child(mount);mount.position=Vector3(-40 if i==0 else 40,-4,10)
   mount.scale*=1.4;mounts.append(mount)
 func select(index: int):
- if not panel.visible or index>=offered.size(): return
- install(offered[index]);close_offer()
+ if not panel.visible or index>=2: return
+ if replacing!='':
+  install(replacing,index);close_offer();return
+ var id: String=offered[index]
+ if parts.size()>=2 and not id in parts:
+  ask_mount(id);return
+ install(id);close_offer()
+func ask_mount(id: String):
+ replacing=id
+ title.text=TXT.pick('装上「%s」· 换下哪一个？','Mount %s · remove which?') % part_title(id)
+ for i in 2:
+  buttons[i].text=TXT.pick('左翼：' if i==0 else '右翼：','LEFT: ' if i==0 else 'RIGHT: ')+part_title(parts[i])+'\n'+PARTS[parts[i]][2 if preload('res://scripts/i18n.gd').lang()=='zh' else 3]
+ buttons[2].text=TXT.pick('返回上一步','Back')
+ buttons[0].grab_focus()
 func recycle_offer():
  if not panel.visible: return
+ if replacing!='':
+  present(offered[0]);return
  add_energy(20);close_offer()
 func close_offer():
- panel.hide();get_tree().paused=false;w.pause_button.show();w.director.refresh_hud();refresh_hud()
+ replacing='';panel.hide();get_tree().paused=false;w.pause_button.show();w.director.refresh_hud();refresh_hud()

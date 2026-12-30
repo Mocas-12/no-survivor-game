@@ -35,6 +35,9 @@ var run_seen: Array[String] = []
 var recorded := false
 var archive_panel: PanelContainer
 var touch_buttons: Array[Button]=[]
+var ship_view: SubViewport
+var ship_name: Label
+var ship_gains: Label
 var archive_button: Button
 var close_archive: Button
 var start_loadout: Button
@@ -153,18 +156,35 @@ func make_enemy(kind: String, pos: Vector3):
 	w.add_child(e)
 	return e
 
+# Early waves mix silhouettes: each brings one or two specialised hulls with their systems offline,
+# so the opening looks varied while staying as survivable as a plain scout swarm.
+const OPENING_LEADS=[["swift","swift"],["shooter","repair"],["fast","fast"],["tank"],["projector","swift"],["splitter","fast"],["shield","shield"],["tractor","bomber"]]
+var opening_waves:=0
 func opening_encounter():
-	var n:=int(w.run_time/6)%4
+	var n:=opening_waves%4
+	var leads: Array=OPENING_LEADS[opening_waves%OPENING_LEADS.size()]
+	opening_waves+=1
 	phase=text(["迎击侦察群","穿插阵列","侧翼突入","突破护卫"][n],["SCOUT SWARM","CROSS FORMATION","FLANK RUN","ESCORT BREAK"][n])
 	var count:=5 if w.run_time<15 else 7
 	var center:=randf_range(-150,150)
 	for i in count:
-		var kind: String="normal" if w.run_time<22 or i%4!=0 else ("swift" if n%2==0 else "fast")
+		var slot: int=count/2
+		var lead:=""
+		if leads.size()==1 and i==slot: lead=leads[0]
+		elif leads.size()==2 and i in [1,count-2]: lead=leads[0 if i==1 else 1]
 		var x: float=center+(i-count/2.0)*72 if n<2 else (-330+i*100)
-		var e=make_enemy(kind,Vector3(x,340+(absf(i-count/2.0)*20 if n==0 else i%2*40),0))
-		if e and kind=="normal":
-			e.health=1 if w.run_time<30 else 2
-			e.max_hp=e.health
+		var e=make_enemy(lead if lead!="" else "normal",Vector3(x,340+(absf(i-count/2.0)*20 if n==0 else i%2*40),0))
+		if e==null: continue
+		e.health=1 if w.run_time<30 else 2
+		e.max_hp=e.health
+		if lead!="" and w.run_time<45: tame(e)
+
+func tame(e) -> void:
+	e.fire_cd=INF
+	e.set_meta("support_cd",INF)
+	e.damage=1
+	e.score_value=mini(e.score_value,12)
+	e.speed=clampi(int(e.speed),130,230)
 
 func spawn_elite() -> void:
 	if not may_spawn(): return
@@ -278,26 +298,42 @@ func present_evolution() -> void:
 	w.get_node("TouchUI").reset()
 	w.pause_button.hide()
 	var options := [branch,branch] if branch!="" else ["assault","escort"]
+	var art: Dictionary=w.get_node("UI/LevelUpPanel/ModuleDraft").textures
 	for i in 2:
 		var id: String=options[i]
-		buttons[i].get_node("FrameTitle").text=preload("res://scripts/arsenal.gd").title(specialization(id,i))
+		var module: String=specialization(id,i)
+		buttons[i].get_node("FrameTitle").text=preload("res://scripts/arsenal.gd").title(module)
 		buttons[i].get_node("FrameDetail").text=specialization_detail(id,i)
+		buttons[i].get_node("Art").texture=art.get(module,art.damage)
 		buttons[i].tooltip_text=branch_title(id)+"\n"+BRANCHES[id][2 if text("中","en")=="中" else 3]
 		buttons[i].set_meta("branch",id)
 		buttons[i].disabled=false
-		var preview: SubViewport=buttons[i].get_node("Preview/SubViewport")
-		for c in preview.get_children(): c.queue_free()
-		var cam:=Camera3D.new()
-		cam.projection=Camera3D.PROJECTION_ORTHOGONAL
-		cam.size=145
-		cam.position.z=300
-		preview.add_child(cam)
-		var light:=DirectionalLight3D.new()
-		light.rotation_degrees=Vector3(-25,-30,0)
-		preview.add_child(light)
-		var ship=MB.build_player_form(mini(w.player.form+1,19))
-		preload("res://scripts/branch_visual.gd").decorate(ship,id)
-		preview.add_child(ship)
+	var form: int=mini(19,(evolution_count+1)*5)
+	for c in ship_view.get_children(): c.queue_free()
+	var cam:=Camera3D.new()
+	cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+	cam.size=150
+	cam.position.z=300
+	ship_view.add_child(cam)
+	var stage:=WorldEnvironment.new()
+	stage.environment=w.find_children("*","WorldEnvironment",true,false)[0].environment.duplicate()
+	stage.environment.background_mode=Environment.BG_COLOR
+	stage.environment.background_color=Color("101e30")   # matches the panel, so additive exhaust blends
+	stage.environment.glow_enabled=false
+	ship_view.add_child(stage)
+	var light:=DirectionalLight3D.new()
+	light.light_energy=1.7
+	ship_view.add_child(light)
+	light.look_at_from_position(Vector3(-0.75,0.85,0.95),Vector3.ZERO,Vector3.UP)
+	var ship=MB.build_player_form(form)
+	preload("res://scripts/branch_visual.gd").decorate(ship,options[0])
+	ship_view.add_child(ship)
+	ship_name.text=text("%s · 第 %d 阶","%s · Mk %d") % [branch_title(options[0]),evolution_count+2]
+	var gains: Array[String]=[text("射速提升","Faster fire")]
+	if form%2==1: gains.append(text("弹道 +1","+1 projectile"))
+	if form%3==0: gains.append(text("伤害 +1","+1 damage"))
+	if form%4==0: gains.append(text("装甲 +2","+2 armor"))
+	ship_gains.text=text("选哪项都会获得\n","Included either way\n")+" · ".join(gains)
 	panel.show()
 	buttons[0].grab_focus()
 
@@ -331,10 +367,10 @@ func branch_title(id: String) -> String:
 func build_ui() -> void:
 	overlay_label=Label.new()
 	overlay_label.name="RunStatus"
-	overlay_label.position=Vector2(340,48)
-	overlay_label.size=Vector2(450,44)
+	overlay_label.position=Vector2(226,584)
+	overlay_label.size=Vector2(700,48)
 	overlay_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	overlay_label.add_theme_font_size_override("font_size",13)
+	overlay_label.add_theme_font_size_override("font_size",15)
 	overlay_label.add_theme_color_override("font_color",Color("9cc2d1"))
 	overlay_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	w.get_node("UI").add_child(overlay_label)
@@ -405,14 +441,14 @@ func build_ui() -> void:
 	panel.name="EvolutionChoice"
 	panel.process_mode=Node.PROCESS_MODE_ALWAYS
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	panel.position=Vector2(180,110)
-	panel.size=Vector2(792,420)
+	panel.position=Vector2(136,104)
+	panel.size=Vector2(880,440)
 	panel.add_theme_stylebox_override("panel",preload("res://scripts/visual_ui.gd").style(Color("101e30"),Color("6ba9b9"),18))
 	var box:=VBoxContainer.new()
 	box.add_theme_constant_override("separation",18)
 	panel.add_child(box)
 	var title:=Label.new()
-	title.text=text("进化核心 · 选择机翼方向", "EVOLUTION CORE · Choose your frame")
+	title.text=text("进化核心 · 选择一项专精", "EVOLUTION CORE · Choose a specialty")
 	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size",26)
 	box.add_child(title)
@@ -422,52 +458,74 @@ func build_ui() -> void:
 	box.add_child(row)
 	for i in 2:
 		var b:=Button.new()
-		b.custom_minimum_size=Vector2(360,340)
+		b.custom_minimum_size=Vector2(280,340)
 		b.add_theme_font_size_override("font_size",18)
 		b.alignment=HORIZONTAL_ALIGNMENT_CENTER
 		b.add_theme_constant_override("outline_size",1)
-		b.add_theme_stylebox_override("normal",preload("res://scripts/visual_ui.gd").style(Color("182d41"),Color("447585"),12))
-		b.add_theme_stylebox_override("hover",preload("res://scripts/visual_ui.gd").style(Color("254155"),Color("e7bf78"),12))
+		b.add_theme_stylebox_override("normal",preload("res://scripts/visual_ui.gd").style(Color("070d1c"),Color("447585"),12))
+		b.add_theme_stylebox_override("hover",preload("res://scripts/visual_ui.gd").style(Color("0d1a30"),Color("e7bf78"),12))
 		row.add_child(b)
 		b.pressed.connect(choose_branch.bind(i))
 		buttons.append(b)
 		var heading:=Label.new()
 		heading.name="FrameTitle"
-		heading.position=Vector2(15,20)
-		heading.size=Vector2(330,32)
+		heading.position=Vector2(10,196)
+		heading.size=Vector2(260,32)
 		heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		heading.add_theme_font_size_override("font_size",24)
 		heading.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		b.add_child(heading)
 		var detail:=Label.new()
 		detail.name="FrameDetail"
-		detail.position=Vector2(20,60)
-		detail.size=Vector2(320,54)
+		detail.position=Vector2(18,234)
+		detail.size=Vector2(244,96)
 		detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		detail.add_theme_font_size_override("font_size",17)
 		detail.add_theme_color_override("font_color",Color("a5c4d1"))
 		detail.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		b.add_child(detail)
-		var container:=SubViewportContainer.new()
-		container.name="Preview"
-		container.position=Vector2(70,130)
-		container.size=Vector2(220,170)
-		container.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		var viewport:=SubViewport.new()
-		viewport.name="SubViewport"
-		viewport.size=Vector2i(220,170)
-		viewport.transparent_bg=true
-		viewport.own_world_3d=true
-		viewport.msaa_3d=Viewport.MSAA_2X
-		container.add_child(viewport)
-		b.add_child(container)
+		var art:=TextureRect.new()
+		art.name="Art"
+		art.position=Vector2(50,14)
+		art.size=Vector2(180,176)
+		art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		b.add_child(art)
+		if i==0: row.add_child(ship_column())
 	panel.hide()
 	w.get_node("UI").add_child(panel)
 
+# The new hull is the same whichever card is taken, so it sits between them once.
+func ship_column() -> Control:
+	var column:=VBoxContainer.new()
+	column.custom_minimum_size=Vector2(230,340)
+	column.alignment=BoxContainer.ALIGNMENT_CENTER
+	var container:=SubViewportContainer.new()
+	container.custom_minimum_size=Vector2(230,236)
+	container.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ship_view=SubViewport.new()
+	ship_view.size=Vector2i(230,236)
+	ship_view.own_world_3d=true
+	ship_view.msaa_3d=Viewport.MSAA_4X
+	container.stretch=true
+	container.add_child(ship_view)
+	ship_name=Label.new()
+	ship_gains=Label.new()
+	for item in [ship_name,ship_gains]:
+		item.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		item.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		item.add_theme_font_size_override("font_size",18 if item==ship_name else 15)
+	ship_gains.add_theme_color_override("font_color",Color("e7bf78"))
+	column.add_child(ship_name)
+	column.add_child(container)
+	column.add_child(ship_gains)
+	return column
+
 func refresh_hud() -> void:
 	if not overlay_label: return
-	overlay_label.visible=not w.boss_bar.visible and not w.warning_label.visible and not w.pause_panel.visible and not w.start_panel.visible and not w.dying and not w.levelup_panel.visible and not choosing and (w.get("salvage")==null or not w.salvage.panel.visible) and (w.get("campaign")==null or not w.campaign.panel.visible)
+	overlay_label.visible=w.pause_panel.visible   # full build summary lives in the pause menu, not over the battlefield
 	var main:=text("普通主炮","Standard cannon") if w.player.element=="normal" else preload("res://scripts/i18n.gd").T("card_"+w.player.element)
 	if w.player.catalyst!="": main+=" + "+preload("res://scripts/i18n.gd").T("card_"+w.player.catalyst)
 	if w.player.element=="normal" and w.player.pierce_level>0: main=text("贯穿主炮","Piercing cannon")

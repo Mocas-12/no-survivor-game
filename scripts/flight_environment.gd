@@ -14,7 +14,7 @@ func _ready():
 	rng.seed=57391
 	background=MeshInstance3D.new()
 	var plane:=QuadMesh.new()
-	plane.size=Vector2(1560,900)
+	plane.size=Vector2(2150,1240)
 	background.mesh=plane
 	background.position.z=-180
 	var mat:=ShaderMaterial.new()

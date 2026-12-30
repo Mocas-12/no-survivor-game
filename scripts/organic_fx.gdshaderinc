@@ -21,14 +21,21 @@ void fragment(){
     }else if(mode<1.5){ // Hot interior and irregular flame front; never a regular ring.
         float heat=density*1.2+n*0.32-progress*0.60;
         vec3 flame=mix(tint.rgb*0.32,tint.rgb,smoothstep(0.12,0.4,heat));
-        flame=mix(flame,vec3(1.0,0.74,0.27),smoothstep(0.70,1.3,heat)*0.65);
+        flame=mix(flame,vec3(1.0,0.80,0.42),smoothstep(0.62,1.15,heat)*0.85);
+        flame*=1.0+smoothstep(0.95,1.5,heat)*0.7;
         ALBEDO=flame;
-        ALPHA=smoothstep(0.12,0.48,heat)*fade*tint.a*0.43;
+        ALPHA=smoothstep(0.12,0.48,heat)*fade*tint.a*0.78;
     }else if(mode<2.5){ // Brief contact glare: soft core with directional lens streak.
         float core=exp(-dot(p,p)*22.0);
         float streak=exp(-abs(p.y)*55.0-abs(p.x)*3.8)*0.4;
         ALBEDO=mix(tint.rgb,vec3(1.0,0.94,0.78),core*0.65);
         ALPHA=(core+streak)*pow(1.0-progress,2.8)*tint.a;
+    }else if(mode>4.5 && mode<5.5){ // Pressure ring: thin leading edge, faint trailing haze.
+        float q=length(p);
+        float lead=exp(-pow((q-0.86)*26.0,2.0));
+        float haze=smoothstep(0.35,0.86,q)*(1.0-smoothstep(0.86,0.93,q))*0.22;
+        ALBEDO=mix(tint.rgb,vec3(1.0),lead*0.4);
+        ALPHA=(lead*0.55+haze*(0.6+n*0.6))*pow(1.0-progress,1.6)*tint.a;
     }else{ // Soft spark/arc strip, with a narrow hot center.
         float edge=exp(-p.x*p.x*12.0)*(1.0-smoothstep(0.65,1.0,abs(p.y)));
         ALBEDO=mix(tint.rgb,vec3(0.87,0.96,1.0),exp(-p.x*p.x*130.0)*0.8);

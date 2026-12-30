@@ -37,8 +37,8 @@ static func spawn_enemy(w) -> void:
 
 static func pick_enemy_type(w) -> String:
 	if w.get("director")!=null and w.run_time<55:
-		if w.run_time<15: return "normal"
-		return ["normal","normal","normal","swift","fast"].pick_random()
+		if w.run_time<8: return "normal"
+		return ["normal","normal","swift","fast"].pick_random()
 	if w.get("director")!=null and w.run_time<90:
 		return ["normal","normal","fast","swift","shooter"].pick_random()
 	if w.get("director")!=null and w.run_time>90 and randf()<.28:

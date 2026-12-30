@@ -2,7 +2,6 @@ extends RefCounted
 ## Tier meshes are loaded on demand; form modules share their immutable geometry.
 const MOTION=preload("res://scripts/blender_fleet_motion.gd")
 const HULL=preload("res://scripts/hull_materials.gd")
-static var enabled:=true
 static var resources: Dictionary={}
 const FAMILIES=["common","assault","escort","siege"]
 

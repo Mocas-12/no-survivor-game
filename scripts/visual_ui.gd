@@ -109,6 +109,7 @@ static func apply(ui: CanvasLayer) -> void:
 	ui.get_node("BossName").add_theme_color_override("font_color",Color("e4b7e4"))
 	# A quieter HUD underlay never intercepts flight or touch input.
 	var hud := Panel.new()
+	hud.name = "ScorePanel"
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.position = Vector2(8,8)
 	hud.size = Vector2(312,108)
@@ -157,3 +158,4 @@ static func position_start(control: Control,x: float,y: float,r: float,b: float)
 	control.offset_bottom = b
 	if control is Label:
 		control.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		control.grow_horizontal = Control.GROW_DIRECTION_END
