@@ -64,7 +64,7 @@ func hide_effect():
     age=0
     cycle_hit=false
     damage_credit=0
-## Hull half-size, used only to place the contact splash on the near face.
+## Collider half-width; bosses size theirs to the deployed hull.
 static func girth(mob: Node3D) -> float:
     var shape=mob.get_node_or_null("Collision")
     if shape==null:
@@ -74,6 +74,18 @@ static func girth(mob: Node3D) -> float:
     var form: Shape3D=shape.shape
     var half: float=form.radius if form is SphereShape3D or form is CylinderShape3D or form is CapsuleShape3D else (form.size.x*.5 if form is BoxShape3D else 0.0)
     return half*absf(shape.global_transform.basis.get_scale().x)
+
+## Half-width of the hull you can see. Craft colliders are only about half their wingspan,
+## so the beam measures the model: if it visibly crosses a wing, it hits.
+static func span(mob: Node3D) -> float:
+    if "boss_id" in mob: return girth(mob)
+    if not mob.has_meta("beam_span"):
+        var half:=girth(mob)
+        var hull=mob.get("model")
+        if is_instance_valid(hull):
+            half=maxf(half,preload("res://scripts/blender_fleet.gd").visible_bounds(hull).size.x*.5*absf(hull.scale.x)*.88)
+        mob.set_meta("beam_span",half)
+    return mob.get_meta("beam_span")*absf(mob.scale.x)
 
 func exposed_time(time: float) -> float:
     return floorf(time/CYCLE)*(END-START)+clampf(fposmod(time,CYCLE)-START,0,END-START)
@@ -117,7 +129,7 @@ func _process(dt: float):
     if bursting: width*=1.8
     audio.volume_db=-11 if bursting else -13
     audio.pitch_scale=1.04 if bursting else 1.0
-    var targets: Array=get_tree().get_nodes_in_group("mobs").filter(func(m):return not m.dead and m.global_position.y>global_position.y and m.global_position.y<top.y and absf(m.global_position.x-global_position.x)<width)
+    var targets: Array=get_tree().get_nodes_in_group("mobs").filter(func(m):return not m.dead and m.global_position.y>global_position.y and m.global_position.y<top.y and absf(m.global_position.x-global_position.x)<width*.5+span(m))
     targets.sort_custom(func(a,b):return a.global_position.y<b.global_position.y)
     targets=targets.slice(0,3)
     beam_length=targets[-1].global_position.y-global_position.y+10 if targets.size()==3 else length_to_edge
