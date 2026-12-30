@@ -1,7 +1,7 @@
 {
-  "build": "polish2-9d87042",
-  "source": "9d87042",
-  "executable": "game-9d87042",
-  "pck_sha256": "f6b39a73ede9d8629d656958e4d9b850011acd045755ab187a70df0e9ab99655",
-  "pck_bytes": 54940452
+  "build": "beam-bee1f25",
+  "source": "bee1f25",
+  "executable": "game-bee1f25",
+  "pck_sha256": "732178841fcb05b62385d09a691432f443411ee2a5c44fd07dcb2b49774797ac",
+  "pck_bytes": 54947364
 }
