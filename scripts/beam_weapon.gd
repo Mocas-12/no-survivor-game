@@ -5,6 +5,7 @@ const START:=.12
 const END:=.58
 const DUTY:=(END-START)/CYCLE
 const SHADER=preload("res://scripts/pulse_beam.gdshader")
+const ELEMENTS:=["normal","fire","water","ice","lightning","wind"]
 const CYCLE_SOUNDS=[preload("res://assets/sounds/beam-cycle-0.wav"),preload("res://assets/sounds/beam-cycle-1.wav"),preload("res://assets/sounds/beam-cycle-2.wav")]
 var player: Node
 var visual: MeshInstance3D
@@ -30,6 +31,7 @@ func make_quad(size: Vector2,kind: int=0) -> MeshInstance3D:
     var shader:=ShaderMaterial.new()
     shader.shader=SHADER
     shader.set_shader_parameter("kind",kind)
+    shader.set_shader_parameter("turbulence",preload("res://assets/vfx/turbulence.png"))
     result.material_override=shader
     result.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(result)
@@ -38,11 +40,11 @@ func _ready():
     player=get_parent()
     top_level=true
     process_mode=Node.PROCESS_MODE_ALWAYS
-    visual=make_quad(Vector2(48,1))
+    visual=make_quad(Vector2(1,1))
     mat=visual.material_override
-    muzzle=make_quad(Vector2(32,32),1)
+    muzzle=make_quad(Vector2(1,1),1)
     for i in 3:
-        contacts.append(make_quad(Vector2(23,23),1))
+        contacts.append(make_quad(Vector2(1,1),2))
     audio=AudioStreamPlayer.new()
     audio.volume_db=-13
     audio.bus=&"SFX"
@@ -62,6 +64,17 @@ func hide_effect():
     age=0
     cycle_hit=false
     damage_credit=0
+## Hull half-size, used only to place the contact splash on the near face.
+static func girth(mob: Node3D) -> float:
+    var shape=mob.get_node_or_null("Collision")
+    if shape==null:
+        for child in mob.get_children():
+            if child is CollisionShape3D: shape=child
+    if shape==null or shape.shape==null: return 0.0
+    var form: Shape3D=shape.shape
+    var half: float=form.radius if form is SphereShape3D or form is CylinderShape3D or form is CapsuleShape3D else (form.size.x*.5 if form is BoxShape3D else 0.0)
+    return half*absf(shape.global_transform.basis.get_scale().x)
+
 func exposed_time(time: float) -> float:
     return floorf(time/CYCLE)*(END-START)+clampf(fposmod(time,CYCLE)-START,0,END-START)
 func play_cycle():
@@ -94,7 +107,8 @@ func _process(dt: float):
     if phase=="burst": power*=1.15
     var low: bool=w.performance_limited or w.reduce_fx
     var color: Color=preload("res://scripts/projectile_geometry.gd").PLAYER.get(player.element,Color("8deafa"))
-    global_position=player.global_position+Vector3(0,28*player.base_scale,3)
+    # The hull is scaled down; the beam must not inherit that or it is drawn shorter than it hits.
+    global_transform=Transform3D(Basis.IDENTITY,player.global_position+Vector3(0,28*player.base_scale,3))
     var view: Rect2=get_viewport().get_visible_rect()
     var top: Vector3=w.camera.project_position(Vector2(view.get_center().x,-24),w.camera.global_position.z-global_position.z)
     var length_to_edge:=maxf(40,top.y-global_position.y)
@@ -108,7 +122,19 @@ func _process(dt: float):
     targets=targets.slice(0,3)
     beam_length=targets[-1].global_position.y-global_position.y+10 if targets.size()==3 else length_to_edge
     visual.position=Vector3(0,beam_length/2,0)
-    visual.scale=Vector3(width/4,beam_length,1)
+    # Snap open past full bore, hold, then collapse to a hot thread.
+    var bore:=1.0
+    if t<START+.10: bore=lerpf(.25,1.28,smoothstep(START,START+.045,t)) if t<START+.045 else lerpf(1.28,1.0,smoothstep(START+.045,START+.10,t))
+    elif t>=END: bore=lerpf(1.0,.06,smoothstep(END,CYCLE-.02,t))
+    var reach:=width*4.6
+    var style:=maxi(0,ELEMENTS.find(player.element))
+    visual.scale=Vector3(reach*2,beam_length,1)
+    mat.set_shader_parameter("span",beam_length)
+    mat.set_shader_parameter("radius",width)
+    mat.set_shader_parameter("reach",reach)
+    mat.set_shader_parameter("open",bore)
+    mat.set_shader_parameter("landed",1.0 if targets.size()==3 else 0.0)
+    mat.set_shader_parameter("element",style)
     visual.visible=t>=START
     mat.set_shader_parameter("tint",color)
     var secondary: Color=preload("res://scripts/projectile_geometry.gd").PLAYER.get(player.catalyst,color)
@@ -118,12 +144,19 @@ func _process(dt: float):
     mat.set_shader_parameter("detail",0.0 if low else 1.0+player.form*.025)
     muzzle.material_override.set_shader_parameter("tint",color)
     muzzle.material_override.set_shader_parameter("secondary",secondary)
-    muzzle.material_override.set_shader_parameter("energy",power if t>=START else smoothstep(0,START,t)*.6)
-    muzzle.scale=Vector3.ONE*(.7+player.form*.018)
+    var charge:=smoothstep(0,START,t) if t<START else 0.0
+    muzzle.material_override.set_shader_parameter("clock",age)
+    muzzle.material_override.set_shader_parameter("charge",charge)
+    muzzle.material_override.set_shader_parameter("open",bore if t>=START else 0.0)
+    muzzle.material_override.set_shader_parameter("energy",power if t>=START else 1.0)
+    muzzle.scale=Vector3.ONE*(36+width*2.6)
     for i in 3:
         contacts[i].visible=i<targets.size() and t>=START and t<END
         if contacts[i].visible:
-            contacts[i].global_position=Vector3(global_position.x,targets[i].global_position.y,global_position.z+2)
+            contacts[i].global_position=Vector3(global_position.x,targets[i].global_position.y-girth(targets[i])*.45,global_position.z+16+i)
+            contacts[i].scale=Vector3.ONE*(40+width*4.4)*(1.0-.12*i)
+            contacts[i].material_override.set_shader_parameter("clock",age+i*.05)
+            contacts[i].material_override.set_shader_parameter("detail",0.0 if low else 1.0)
             contacts[i].material_override.set_shader_parameter("tint",color)
             contacts[i].material_override.set_shader_parameter("secondary",secondary)
             contacts[i].material_override.set_shader_parameter("energy",power*(.85+.12*sin(age*54+i)))

@@ -71,6 +71,7 @@ func run():
     await process_frame
     beam._process(.01)
     check(beam.beam_length>500,'Unblocked beam reaches beyond the visible top')
+    check(absf(beam.visual.global_transform.basis.get_scale().y-beam.beam_length)<1,'Drawn length equals damage length despite hull scale')
     var target=w.enemy_scene.instantiate()
     target.setup('tank');w.add_child(target);target.position=Vector3(0,30,0)
     target.set_physics_process(false);target.health=100000;target.max_hp=100000
