@@ -105,6 +105,15 @@ func _one_run(mode: String, tscale: float, idx: int) -> void:
 			break
 		if get_tree().paused:
 			_pick_card(world)   # 升级面板期间自动选卡
+			if world.salvage.panel.visible:
+				world.salvage.mount(world.salvage.best_side(world.salvage.offered[0]))
+				stall = 0
+			elif world.campaign.panel.visible:
+				world.campaign.resolve_event(true)
+				stall = 0
+			elif world.director.panel.visible:
+				world.director.choose_branch(0)
+				stall = 0
 			if world.levelup_panel.visible:
 				stall = 0
 			else:

@@ -38,6 +38,7 @@ func play(frame: String,reference: bool) -> void:
 	var peak_fields:=0
 	var last_log:=0.0
 	while w.run_time<960 and not w.victory_panel.visible and not w.game_over_panel.visible:
+		if w.salvage.panel.visible: w.salvage.mount(w.salvage.best_side(w.salvage.offered[0]))
 		if w.campaign.panel.visible: w.campaign.resolve_event(true)
 		if w.director.panel.visible: w.director.choose_branch(0)
 		if w.levelup_panel.visible:

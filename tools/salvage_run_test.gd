@@ -159,6 +159,17 @@ func run():
  run.gap_side=1;run.gap_until=w.run_time+6;run._process(.1)
  check(light.position.x<350,'Breakthrough opportunity opens a real light-enemy gap')
  if not run.pickups.is_empty(): check(run.pickups[0].label.scale.is_equal_approx(Vector3.ONE),'Pickup labels keep world size independent of hardware scale')
+ # Shields: one film for the deflector, the aegis and projected enemy cover.
+ var film=run.guard_visual
+ film.up=true;film.advance(1.0);check(film.visible and film.open==1.0,'Deflector unfolds')
+ film.strike(w.player.position+Vector3(-30,70,0));film.advance(.05);check(film.hits.size()==1 and film.mat.get_shader_parameter('hit_a').z<.1,'A blocked shot marks the film where it landed')
+ film.up=false;film.advance(1.0);check(not film.visible,'Deflector folds away')
+ var covered=target(w);covered.set_meta('projected_shield_until',w.run_time+1)
+ preload('res://scripts/tactical_enemy.gd').cover(covered);preload('res://scripts/tactical_enemy.gd').cover(covered)
+ var worn: Array=covered.get_children().filter(func(n):return String(n.name).begins_with('ShieldFilm'))
+ check(worn.size()==1,'Projected protection is visible and never stacks')
+ covered.take_damage(1);check(worn[0].hits.size()==1,'Hitting a covered craft lights its shield')
+ covered.set_meta('projected_shield_until',w.run_time-1);covered._physics_process(.01);check(not worn[0].up,'Projected shield folds when it expires')
  print('SALVAGE_RUN ', 'OK' if failures.is_empty() else 'FAILED',' checks=',checks,' failures=',failures)
  w.queue_free();await process_frame
  quit(0 if failures.is_empty() else 1)

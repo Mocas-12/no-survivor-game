@@ -490,6 +490,18 @@ func pick_pattern(id: String):
 
 # --- 受伤 / 复活 / 阵亡结算 ---
 
+## Where a hit most likely came from, so the shield lights up on the right side.
+func _nearest_threat() -> Vector3:
+	var best: Vector3 = player.global_position + Vector3(randf_range(-30, 30), 60, 0)
+	var closest := 90.0
+	for group in ["enemy_bullets", "mobs"]:
+		for item in get_tree().get_nodes_in_group(group):
+			var gap: float = item.global_position.distance_to(player.global_position)
+			if gap > 1.0 and gap < closest:
+				closest = gap
+				best = item.global_position
+	return best
+
 func take_damage(amount, source := "collision"):
 	if dying:
 		return
@@ -502,6 +514,8 @@ func take_damage(amount, source := "collision"):
 	# 相位护盾：所有伤害 -1（最低 1）
 	if ability == "aegis":
 		amount = maxi(1, amount - 1)
+		var film = _aura.get_node_or_null("ShieldFilm") if is_instance_valid(_aura) else null
+		if film: film.strike(_nearest_threat())
 	health -= amount
 	if director:
 		director.metrics.damage_taken += amount
