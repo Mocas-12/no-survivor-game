@@ -41,6 +41,33 @@ static func box(size: Vector3) -> BoxMesh:
 	m.size=size
 	return m
 
+## Player rounds: a lit metal body plus its energy surface. Pulse and beam are pure energy.
+static func player_mesh(kind: String,element: String,catalyst: String="") -> Mesh:
+	var key:="player|"+kind+element+"|"+catalyst
+	if meshes.has(key): return meshes[key]
+	var pg=preload("res://scripts/projectile_geometry.gd")
+	match kind:
+		"mine": meshes[key]=mine_mesh(element)
+		"rail": meshes[key]=compose("rail",element,catalyst,pg.glow(7,Vector2(20,76),element,catalyst,Vector3(0,-22,-1)))
+		"missile": meshes[key]=compose("missile",element,catalyst,pg.glow(6,Vector2(14,44),element,catalyst,Vector3(0,-10,-1)))
+		"blade": meshes[key]=compose("blade",element,catalyst,pg.glow(8,Vector2(34,34),element,catalyst,Vector3(0,0,-2)))
+		_: meshes[key]=pg.ordnance(element,catalyst) if element!="ice" else pg.mesh("ice",false)
+	return meshes[key]
+
+static func compose(kind: String,element: String,catalyst: String,light: QuadMesh) -> ArrayMesh:
+	var body: ArrayMesh=mesh(kind,element,catalyst).duplicate()
+	body.surface_set_material(0,material(element))
+	body.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,light.get_mesh_arrays())
+	body.surface_set_material(1,light.material)
+	return body
+
+static func mine_mesh(element: String) -> Mesh:
+	var body: ArrayMesh=preload("res://scripts/hull_materials.gd").prop_mesh("mine",19.0).duplicate()
+	var light: QuadMesh=preload("res://scripts/projectile_geometry.gd").glow(8,Vector2(40,40),element,"",Vector3(0,0,-3))
+	body.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,light.get_mesh_arrays())
+	body.surface_set_material(body.get_surface_count()-1,light.material)
+	return body
+
 static func mesh(kind: String,element: String,catalyst: String="") -> Mesh:
 	var key:=kind+element+catalyst
 	if meshes.has(key): return meshes[key]

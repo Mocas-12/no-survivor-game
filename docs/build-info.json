@@ -1,7 +1,7 @@
 {
-  "build": "hulls-v3-675d12f",
-  "source": "675d12f",
-  "executable": "game-675d12f",
-  "pck_sha256": "4f0f782160276a0c98ba2f3da6613c0c2cfa84cebda6347b789c80a9d9950ab6",
-  "pck_bytes": 52333420
+  "build": "polish2-9d87042",
+  "source": "9d87042",
+  "executable": "game-9d87042",
+  "pck_sha256": "f6b39a73ede9d8629d656958e4d9b850011acd045755ab187a70df0e9ab99655",
+  "pck_bytes": 54940452
 }

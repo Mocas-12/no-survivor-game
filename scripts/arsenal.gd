@@ -83,26 +83,25 @@ static func configure(p,b,primary:=true,slot:="main") -> void:
 	if p.get_tree().current_scene.get("salvage")!=null and p.get_tree().current_scene.salvage.burst_left>0:
 		b.damage=roundi(b.damage*1.35)
 		if p.weapon=="rail": b.pierce_left+=4
-	b.get_node("Mesh").mesh=preload("res://scripts/weapon_projectile.gd").mesh(p.weapon,b.element,p.catalyst)
-	b.get_node("Mesh").material_override=preload("res://scripts/weapon_projectile.gd").material(b.element)
+	b.get_node("Mesh").mesh=preload("res://scripts/weapon_projectile.gd").player_mesh(p.weapon,b.element,p.catalyst)
+	b.get_node("Mesh").material_override=null
 	match p.weapon:
 		"rail":
 			b.damage*=3
 			b.pierce_left+=3
 			b.speed*=1.25
-			b.get_node("Mesh").scale=Vector3(.7,2.0,.7)
+			b.get_node("Mesh").scale=Vector3(1.05,1.15,1.05)
 		"missile": b.make_homing(); b.speed*=.6
 		"blade":
 			b.pierce_left+=2
 			b.return_after=.55
-			b.get_node("Mesh").scale=Vector3(1.7,.55,1)
-		"beam": b.pierce_left+=1; b.get_node("Mesh").scale=Vector3(.45,2.8,.45)
+			b.spin=true; b.get_node("Mesh").scale=Vector3.ONE*1.5
+		"beam": b.pierce_left+=1
 		"mine":
 			b.damage*=2
 			b.speed=85
 			b.projectile_role="mine"
 			b.modules["blast"]=true
-			b.get_node("Mesh").scale=Vector3(1.1,.65,1)
 
 static func hit(b,target,world) -> void:
 	var p=b.source_player

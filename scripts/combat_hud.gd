@@ -15,6 +15,8 @@ var echo_ratio := 1.0:
 var last_ratio := 1.0
 var last_boss := 0
 var echo_tween: Tween
+var centre:=0.0   # horizontal shifts supplied by screen_layout.gd on wide displays
+var right:=0.0
 
 func setup(ui: CanvasLayer) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -67,19 +69,21 @@ func _draw() -> void:
 	if not is_instance_valid(hp): return
 	var ratio := float(hp.value/maxf(1,hp.max_value))
 	var color := CYAN if ratio > 0.3 else Color("f08c79")
+	draw_set_transform(Vector2(right,0))
 	panel(Rect2(906,10,230,62),Color("3d6576"))
 	var shield := PackedVector2Array([Vector2(922,25),Vector2(932,21),Vector2(942,25),Vector2(940,39),Vector2(932,47),Vector2(924,39)])
 	draw_colored_polygon(shield,color.darkened(0.65))
 	draw_polyline(PackedVector2Array([shield[0],shield[1],shield[2],shield[3],shield[4],shield[5],shield[0]]),color,1.5,true)
-	draw_string(FONT,Vector2(954,29),("机体装甲" if I18N.lang()=="zh" else "ARMOR"),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("94afbd"))
-	draw_string(FONT,Vector2(1028,30),"%d / %d" % [hp.value,hp.max_value],HORIZONTAL_ALIGNMENT_RIGHT,92,12,Color("eef7f7"))
+	draw_string(FONT,Vector2(954,29),("机体装甲" if I18N.lang()=="zh" else "ARMOR"),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("94afbd"))
+	draw_string(FONT,Vector2(1028,30),"%d / %d" % [hp.value,hp.max_value],HORIZONTAL_ALIGNMENT_RIGHT,92,15,Color("eef7f7"))
 	meter(Rect2(954,42,166,7),ratio,color,10)
+	draw_set_transform(Vector2(centre,0))
 	var experience := float(xp.value/maxf(1,xp.max_value))
 	meter(Rect2(350,13,450,4),experience,CYAN)
 	draw_string(FONT,Vector2(350,29),("升级进度" if I18N.lang()=="zh" else "UPGRADE SYNC"),HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("819cae"))
 	if not boss_hp.visible or not is_instance_valid(actor): return
 	var id: int = actor.boss_id
-	var boss_color: Color = preload("res://scripts/model_builder.gd").BOSS_SHIPS[id][3]
+	var boss_color: Color = preload("res://scripts/model_builder.gd").BOSS_HULLS[id][1]
 	panel(Rect2(330,34,490,52),boss_color.darkened(0.4))
 	var center := Vector2(359,61)
 	var badge := PackedVector2Array()

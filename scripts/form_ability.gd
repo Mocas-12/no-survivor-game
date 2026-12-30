@@ -205,7 +205,7 @@ static func _activate_ability(w, form: int) -> void:
 	w.spawn_ring(w.player.position, col, 0.3, 3.0, 0.55)
 	w.confetti_burst(w.player.position, 16, col)
 	# 常驻能力指示器（左上角，能力色常显，不再只靠 2 秒横幅）
-	w.ability_chip.text = "✦ " + ability_name
+	w.ability_chip.text = "◇ " + ability_name
 	w.ability_chip.modulate = Color(col.r, col.g, col.b)
 	w.ability_chip.show()
 	# 常驻能力光环：光尘 + 半径圈 / 护盾泡（引力新星是瞬间爆发，无常驻视觉）

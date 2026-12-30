@@ -28,14 +28,14 @@ func run() -> void:
 	scene.add_child(cam)
 	var names := ["攻击机 / BATWING","拦截针 / NEEDLE","疾风 / TRI-WING","炮艇 / GUNBOAT","盾甲 / AEGIS","攻城 / SIEGE","毁灭者 / ARTILLERY","拦截者 / SPLIT BLADE","要塞 / HEX BASTION","猎手 / RAIL HUNTER","幻影 / GHOST","终局 / OMEGA"]
 	var i := 0
-	for kind in MB.ENEMY_SHIPS:
+	for kind in MB.ENEMY_HULLS:
 		var model := MB.build_enemy(kind)
-		model.scale *= 90.0/MB.ENEMY_SHIPS[kind][2]
+		model.scale *= 90.0/MB.ENEMY_HULLS[kind][0]
 		place(scene,model,i,names[i])
 		i+=1
-	for id in MB.BOSS_SHIPS:
+	for id in MB.BOSS_HULLS:
 		var model := MB.build_boss(id)
-		model.scale *= 150.0/MB.BOSS_SHIPS[id][2]
+		model.scale *= 150.0/MB.BOSS_HULLS[id][0]
 		place(scene,model,i,names[i])
 		i+=1
 	await create_timer(0.8).timeout

@@ -31,7 +31,7 @@ func _input(event):
 	if not visible:
 		return
 	if event is InputEventScreenTouch:
-		if event.pressed and touch_index == -1 and event.position.x < 576:
+		if event.pressed and touch_index == -1 and event.position.x < get_viewport().get_visible_rect().size.x * 0.5:
 			# 左半屏按下：在手指处弹出摇杆
 			touch_index = event.index
 			origin = event.position

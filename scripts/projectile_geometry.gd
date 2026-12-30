@@ -15,9 +15,51 @@ static func material(kind: String,hostile: bool) -> StandardMaterial3D:
 		materials[key] = m
 	return materials[key]
 
+const STYLES := {"normal":0,"fire":1,"water":2,"ice":3,"lightning":4,"wind":5,"homing":6}
+const SIZES := {"normal":Vector2(13,46),"fire":Vector2(24,52),"water":Vector2(20,48),"ice":Vector2(16,46),"lightning":Vector2(22,54),"wind":Vector2(34,30),"homing":Vector2(15,46)}
+
+static func glow(style: int,size: Vector2,element: String,catalyst: String="",offset:=Vector3.ZERO) -> QuadMesh:
+	var key := "glow|%d|%s|%s|%s|%s" % [style,size,element,catalyst,offset]
+	if meshes.has(key): return meshes[key]
+	var quad := QuadMesh.new()
+	quad.size = size
+	quad.center_offset = offset
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://scripts/tracer.gdshader")
+	m.set_shader_parameter("tint",PLAYER.get(element,PLAYER.normal))
+	m.set_shader_parameter("secondary",PLAYER.get(catalyst if catalyst!="" else element,PLAYER.normal))
+	m.set_shader_parameter("style",style)
+	m.set_shader_parameter("turbulence",preload("res://assets/vfx/turbulence.png"))
+	quad.material = m
+	meshes[key] = quad
+	return quad
+
+# Auxiliary, split and default rounds: one draw for pure energy, a second only where a body is visible.
+static func ordnance(kind: String,catalyst: String="") -> Mesh:
+	var size: Vector2 = SIZES.get(kind,SIZES.normal)
+	var light := glow(STYLES.get(kind,0),size,kind,catalyst,Vector3(0,-size.y*.28,0))
+	if kind=="homing": return preload("res://scripts/weapon_projectile.gd").compose("missile","normal","",glow(6,Vector2(13,40),"homing","",Vector3(0,-9,0)))
+	if kind=="ice":
+		var shard: ArrayMesh = preload("res://scripts/model_builder.gd").crystal(2.6,10.0)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(.62,.88,.98)
+		m.metallic = .3
+		m.roughness = .08
+		m.emission_enabled = true
+		m.emission = PLAYER.ice
+		m.emission_energy_multiplier = .5
+		shard.surface_set_material(0,m)
+		shard.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,light.get_mesh_arrays())
+		shard.surface_set_material(1,light.material)
+		return shard
+	return light
+
 static func mesh(kind: String,hostile: bool) -> Mesh:
 	var key := str(hostile)+kind
 	if meshes.has(key): return meshes[key]
+	if not hostile:
+		meshes[key]=ordnance(kind)
+		return meshes[key]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var color: Color = ENEMY.get(kind,Color.WHITE) if hostile else PLAYER.get(kind,Color.WHITE)

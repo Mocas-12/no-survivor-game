@@ -95,7 +95,7 @@ func present() -> void:
 	choosing = false
 	for i in slot_buttons.size():
 		var slot: String=["main","aux1","aux2"][i]
-		slot_buttons[i].text=("▸ " if world.player.equipment_focus==slot else "")+preload("res://scripts/equipment.gd").label(world.player,slot)+" · %d/2" % preload("res://scripts/equipment.gd").installed(world.player,slot).size()
+		slot_buttons[i].text=("› " if world.player.equipment_focus==slot else "")+preload("res://scripts/equipment.gd").label(world.player,slot)+" · %d/2" % preload("res://scripts/equipment.gd").installed(world.player,slot).size()
 		slot_buttons[i].disabled=slot!="main" and preload("res://scripts/equipment.gd").key(world.player,slot)=="aux:"
 	for i in cards.size():
 		var card = cards[i]

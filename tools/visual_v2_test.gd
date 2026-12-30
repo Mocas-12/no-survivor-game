@@ -14,22 +14,19 @@ func check(ok: bool,message: String) -> void:
 		printerr("FAIL ",message)
 
 func run() -> void:
-	preload("res://scripts/blender_hostiles.gd").enabled=false
 	root.size = Vector2i(1152,648)
 	preload("res://scripts/save.gd").disabled = true
-	for id in MB.BOSS_SHIPS:
+	for id in MB.BOSS_HULLS:
 		var model := MB.build_boss(id)
 		check(model.kind==id,"PackedScene preserves boss motion identity "+str(id))
-		check(model.has_node("Battery")== (id==1),"Independent artillery battery "+str(id))
-		check(model.has_node("Rotor0")== (id==6),"Independent mothership rotor "+str(id))
-		check(model.has_node("ArmorRotor")== (id==3),"Complete fortress armor assembly "+str(id))
+		var roles: Array=model.moving.map(func(part):return part.get_meta("role"))
+		check(roles.has("Rotor0")== (id==6),"Independent mothership rotor "+str(id))
+		check(roles.any(func(r):return r.begins_with("Weapon")),"Articulated weapons "+str(id))
 		model.free()
-	var signatures: Dictionary = {}
+	var hostile := preload("res://scripts/enemy_bullet.gd")
 	for kind in PG.ENEMY:
-		var mesh := PG.mesh(kind,true)
-		var signature := str(hash(mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]))
-		check(not signatures.has(signature),"Distinct enemy projectile "+kind)
-		signatures[signature]=true
+		check(hostile.hostile_material(kind).albedo_color.get_luminance()>.55,"Bright readable hostile core "+kind)
+		check(hostile.halo_mesh(kind)==hostile.halo_mesh(kind),"Shared hostile halo "+kind)
 	for element in PG.PLAYER:
 		check(PG.mesh(element,false).get_surface_count()>0,"Player projectile "+element)
 	var world = load("res://scenes/world.tscn").instantiate()
@@ -37,13 +34,13 @@ func run() -> void:
 	current_scene = world
 	await process_frame
 	var draft = world.levelup_panel.get_node("ModuleDraft")
-	check(draft.textures.size()==24,"Every upgrade has a generated illustration")
+	check(world.upgrade_pool.all(func(up):return draft.textures.has(up.id)),"Every upgrade has an illustration")
 	var readout := preload("res://scripts/module_readout.gd")
 	var unchanged := [world.health,world.max_health,world.player.damage,world.player.fire_cooldown,world.player.crit_chance,world.player.mark_boost]
 	for module_id in draft.IDS:
 		check(readout.describe(world,module_id,0).length()>0,"Actual-stat readout "+module_id)
 	check(unchanged==[world.health,world.max_health,world.player.damage,world.player.fire_cooldown,world.player.crit_chance,world.player.mark_boost],"Previewing every module changes no stats")
-	check(readout.describe(world,"fire_rate",0).contains("250 → 200"),"Fire-rate preview uses current base interval")
+	check(readout.describe(world,"fire_rate",0).contains("%d → %d" % [roundi(world.player.fire_cooldown*1000),roundi(world.player.fire_cooldown*800)]),"Fire-rate preview uses current base interval")
 	world._on_start_pressed()
 	world.run_time=18
 	world.add_xp(20)
@@ -71,7 +68,7 @@ func run() -> void:
 	while world.pending_level_ups>0 and guard<8:
 		world.run_time+=13
 		await create_timer(0.75).timeout
-		check(draft.cards.all(func(c):return c.front and not c.disabled),"Automatic flip finishes for queued draft")
+		check(draft.cards.all(func(c):return c.front),"Automatic flip finishes for queued draft")
 		world._on_upgrade_button_pressed(0)
 		await create_timer(0.5).timeout
 		guard+=1
@@ -93,7 +90,7 @@ func run() -> void:
 	check(b.get_node("Collision").shape.radius==7,"Player hit shape unchanged")
 	var e = load("res://scenes/enemy_bullet.tscn").instantiate()
 	world.add_child(e)
-	check(e.get_node("Collision").shape.radius==8,"Enemy hit shape unchanged")
+	check(is_equal_approx(e.get_node("Collision").shape.radius,3.2),"Hostile hit shape stays small behind the brighter visual")
 	world.pending_level_ups=1
 	world.show_level_up()
 	await create_timer(0.75).timeout

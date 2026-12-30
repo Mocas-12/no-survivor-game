@@ -2,7 +2,6 @@ extends RefCounted
 const MOTION=preload("res://scripts/hostile_motion.gd")
 const HULL=preload("res://scripts/hull_materials.gd")
 const FLEET=preload("res://scripts/blender_fleet.gd")
-static var enabled:=true
 static var resources: Dictionary={}
 const ENEMIES=["normal","fast","swift","shooter","shield","tank"]
 

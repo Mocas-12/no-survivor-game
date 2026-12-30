@@ -29,9 +29,6 @@ static func take() -> Node:
 			return b
 	return null
 
-static func _body_mat(element: String) -> StandardMaterial3D:
-	return PG.material(element,false)
-
 # --- 运行时状态 ---
 var speed = 800.0
 var damage = 1
@@ -59,6 +56,7 @@ var modules := {}
 var return_after := -1.0
 var bounces := 0
 var flight_age := 0.0
+var spin := false                # 回旋刃：弹体自转
 var _active := false             # 池中休眠的子弹不参与逻辑
 var _fx_element := ""            # 当前特效所属元素（判断是否需要重建拖尾）
 var _low_fx := false
@@ -78,12 +76,9 @@ func make_homing() -> bool:
 	homing_time = maxf(homing_time, 4.0)
 	_retarget = 0.0
 	_target = null
-	$Mesh.material_override = _homing_mat()
+	$Mesh.material_override = null
 	$Mesh.mesh = PG.mesh("homing",false)
 	return true
-
-static func _homing_mat() -> StandardMaterial3D:
-	return PG.material("homing",false)
 
 # 发射 / 复用：由 player.shoot 调用，一次性配置全部飞行参数
 func launch(p_damage: int, p_element: String, p_speed_mul: float, p_wave: float, p_homing: float, p_homing_time: float, p_element_lv: int, p_pos: Vector3, p_dir: Vector3):
@@ -98,6 +93,7 @@ func launch(p_damage: int, p_element: String, p_speed_mul: float, p_wave: float,
 	return_after=-1
 	bounces=0
 	flight_age=0
+	spin=false
 	pierce_left=0
 	struck.clear()
 	crit=0
@@ -120,10 +116,10 @@ func launch(p_damage: int, p_element: String, p_speed_mul: float, p_wave: float,
 	_active = true
 	set_process(true)
 	set_deferred("monitoring", true)
-	$Mesh.mesh = Fx.fire_head() if element=="fire" else PG.mesh(element,false)
+	$Mesh.mesh = PG.mesh(element,false)
 	rotation.z = Vector2(dir.x,dir.y).angle()-PI/2
 	$Mesh.rotation.z = 0
-	$Mesh.material_override = null if element=="fire" else _body_mat(element)
+	$Mesh.material_override = null
 	# 元素 / 弹道没变就只恢复发射，变了才重建拖尾（复用路径零分配）
 	var world=get_tree().current_scene
 	var low: bool=world!=null and (world.get("reduce_fx")==true or world.get("performance_limited")==true)
@@ -302,7 +298,7 @@ func _process(delta):
 		move += Vector3(-dir.y, dir.x, 0.0) * sin(wave_t) * wave_amp * delta
 	if move.length()>20 and not sweep(global_position,global_position+move): return
 	position += move
-	$Mesh.rotation.z = 0
+	$Mesh.rotation.z = flight_age*15.0 if spin else (flight_age*1.4 if projectile_role=="mine" else 0.0)
 	rotation.z = Vector2(dir.x, dir.y).angle() - PI / 2
 	# 飞出游戏区域自动回池
 	if position.y > 420.0 or position.y < -420.0 or absf(position.x) > 660.0:

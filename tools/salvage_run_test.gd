@@ -65,7 +65,7 @@ func run():
  var locked_source: String=run.burst_source
  run.cycle_source();check(run.burst_source==locked_source,'Active burst cannot swap its behavior mid-effect')
  run.burst_left=0;run.install('mines');run.install('cannon')
- check(run.parts==['mines','cannon'] and run.mounts.size()==2,'Two hardware mounts replace the oldest part')
+ check(run.parts==['cannon','mines'] and run.mounts.size()==2,'A third part takes the chosen mount and leaves the other')
  check(run.mounts.all(func(m):return m.find_children('*','MeshInstance3D',true,false).size()>0),'Captured hardware has actual enemy mesh geometry')
  run.parts.assign(['mines']);run.burst_source='mines';run.energy=100
  var victim=target(w,p.position+Vector3(0,50,0));var hp: int=victim.health
@@ -93,6 +93,11 @@ func run():
  var unique: Dictionary={}
  for id in run.events_seen: unique[id]=true
  check(unique.size()==5,'Five opportunities are sampled without repeating the same event')
+ run.parts.assign(['cannon','mines']);run.present('shield');run.select(0)
+ check(run.panel.visible and run.replacing=='shield' and run.parts==['cannon','mines'],'Full wings ask which mount to replace')
+ run.recycle_offer();check(run.panel.visible and run.replacing=='' and run.offered[0]=='shield','Back returns to the same offer')
+ run.select(0);run.select(1);check(run.parts==['cannon','shield'] and not run.panel.visible,'The chosen mount is the one replaced')
+ run.parts.assign(['cannon'])
  run.pending.clear();run.present('shield')
  await process_frame
  check(paused and root.get_visible_rect().encloses(run.panel.get_global_rect()),'Hardware choice is centered while combat pauses')

@@ -1,6 +1,6 @@
 # No Survivor Game
 
-[ブラウザで遊ぶ](https://mocas-12.github.io/no-survivor-game/?v=hulls-20261230) · [English](./README.md) · [简体中文](./README.zh-CN.md)
+[ブラウザで遊ぶ](https://mocas-12.github.io/no-survivor-game/?v=polish2-20261230) · [English](./README.md) · [简体中文](./README.zh-CN.md)
 
 三幕のSFサバイバルシューティング。武器の組み合わせ、分岐する機体、変形するボス。
 
@@ -13,6 +13,7 @@
 - 自機、敵機、ボス、アイテム、宇宙ステーションを、分割装甲・露出フレーム・砲塔とベイク済みPBRテクスチャで作り直しました。
 - キーボードとゲームパッド操作、音量の個別調整、言語切替、フォーカス喪失時の自動一時停止、被弾表示を追加。
 - クリア後にハイスコアが失われる問題などを修正。詳細は [HULLS-V3](./docs/HULLS-V3.md)。
+- 第2弾：弾と爆発の刷新、各幕とボスの楽曲、スマホ全画面対応、初回ヒント、換装先の選択。詳細は [POLISH-2](./docs/POLISH-2.md)。
 
 ## 現行版 · 武装回収ビルド（2026-11-10）
 
@@ -39,7 +40,7 @@
 
 PCはマウス、モバイルは左側の仮想スティックで移動。射撃は自動です。100エネルギーでSpaceまたは右のボタンからバーストを発動。下の切替ボタンで次回の方式を選びます。記録は端末に保存されます。
 
-公開版は`main/docs`から配信し、バージョン付きファイル名で旧データの混在を防ぎます。初回は約52 MBのゲームデータと40 MBのエンジンを取得します。配信版は[build-info.json](https://mocas-12.github.io/no-survivor-game/build-info.json)で確認できます。Pagesの反映はソース統合より遅れる場合があります。
+公開版は`main/docs`から配信し、バージョン付きファイル名で旧データの混在を防ぎます。初回は約55 MBのゲームデータと40 MBのエンジンを取得します。配信版は[build-info.json](https://mocas-12.github.io/no-survivor-game/build-info.json)で確認できます。Pagesの反映はソース統合より遅れる場合があります。
 
 八つのテスト群で632項目、契約UIとスモークテストが通過。三つの無敵参照が全航路を完了し、三つの被弾可能な序盤テストは180ゲーム秒に到達しました。加速ボットは人間の難易度・継続率評価ではありません。ブラウザのクリック・タッチ仮想化・音声は確認済みですが、モバイル負荷仮想化ではフレーム低下が残ります。実機の発熱・性能と音声ミックスは未検証です。一部のヘッドレス終了時に既存のリソース警告が残ります。画像は実エンジンによる制御された演出例です。
 
@@ -74,6 +75,5 @@ node tools/serve_expansion.cjs
 ## License and credits
 
 - Code and project-generated assets: [MIT](./LICENSE), © Mocas-12.
-- Retained legacy spacecraft: Quaternius Ultimate Spaceships, CC0; original licenses remain in the asset folders.
 - Noto Sans SC subset and ZCOOL KuaiLe: SIL Open Font License; [font license](./assets/fonts/NotoSansSC-OFL.txt).
 - Godot Engine 4.7: MIT.

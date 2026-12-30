@@ -13,6 +13,7 @@ var t = 0.0
 @onready var player = get_tree().get_first_node_in_group("player")
 
 func _ready():
+	add_to_group("evolution_cores")
 	add_child(MB.build_core())
 	body_entered.connect(_on_body_entered)
 
