@@ -2,6 +2,7 @@ extends Node3D
 ## Run-local salvage, burst and opportunities. Physics effects never recurse.
 const TXT=preload('res://scripts/module_readout.gd')
 const FX=preload('res://scripts/precision_fx.gd')
+const FILM=preload('res://scripts/shield_film.gd')
 const FIELD=preload('res://scripts/field_quad.gd')
 const RIG=preload('res://scripts/salvage_rig.gd')
 const PARTS={
@@ -46,8 +47,6 @@ var shield_ready:=false
 var pulling:=0      # items the tractor is reeling in right now
 var _ui_tick:=0.0
 var guard_visual: MeshInstance3D
-var guard_open:=0.0
-var guard_hits: Array=[Vector4(0,0,9,0),Vector4(0,0,9,0)]
 var tractor_visual: MeshInstance3D
 var tethers: Array=[]
 var gap_until:=0.0
@@ -58,7 +57,7 @@ func _ready():
  w=get_parent()
  process_mode=Node.PROCESS_MODE_ALWAYS
  build_ui()
- guard_visual=FIELD.new().setup(0,Vector2(210,210),RIG.TINT.shield,7);w.add_child(guard_visual);guard_visual.hide()
+ guard_visual=FILM.new().setup(FILM.BOW,Vector2(80,88),RIG.TINT.shield,Color('4a5cff'),7);w.add_child(guard_visual);guard_visual.up=false;guard_visual.hide()
  tractor_visual=FIELD.new().setup(2,Vector2(300,300),RIG.TINT.tractor,-8);w.add_child(tractor_visual);tractor_visual.hide()
  for i in 4:
   var tether=FIELD.new().setup(3,Vector2(1,1),RIG.TINT.tractor,2);w.add_child(tether);tether.hide();tethers.append(tether)
@@ -133,7 +132,7 @@ func _process(dt):
    mount.visible=not w.dying and hull.visible;mount.rotation=hull.rotation;mount.position=hull.position
  for pickup in pickups:
   pickup.node.visible=not w.dying and not w.victory_panel.visible
- show_fields(dt,showing)
+ show_fields(showing)
  if not allowed(): return
  if is_instance_valid(support_node):
   if w.run_time>=support_until: support_node.queue_free();support_node=null
@@ -249,8 +248,7 @@ func block_projectile(shot) -> bool:
  if not ((burst_left>0 and burst_kind()=='reflect') or ('shield' in parts and shield_ready)): return false
  var direction: Vector3=-shot.dir
  nudge('shield')
- var local: Vector3=(shot.position-guard_visual.position)/105.0
- guard_hits.push_front(Vector4(local.x,local.y,0,0));guard_hits.resize(2)
+ guard_visual.strike(shot.position)
  fire_round(shot.position,direction,'rail',w.player.damage*3)
  add_energy(.5)
  FX.pulse(w,shot.position,Color('8be4ed'),32,false,.18,6)
@@ -335,16 +333,11 @@ func part_at(side: int) -> String:
   if side_of(i)==side: return parts[i]
  return ''
 ## The deflector unfolds and folds; the tractor shows its field and a tether to each item it is pulling.
-func show_fields(dt: float,showing: bool):
+func show_fields(showing: bool):
  var guarding: bool='shield' in parts and shield_ready or burst_left>0 and burst_kind()=='reflect'
- if not get_tree().paused:
-  guard_open=move_toward(guard_open,1.0 if guarding else 0.0,dt*6)
-  for i in 2: guard_hits[i].z+=dt
- guard_visual.visible=showing and guard_open>.01
- guard_visual.position=w.player.position+Vector3(0,-4,7)
- if guard_visual.visible:
-  guard_visual.put('open',guard_open);guard_visual.put('strength',.55 if w.reduce_fx else 1.0)
-  guard_visual.put('impact_a',guard_hits[0]);guard_visual.put('impact_b',guard_hits[1])
+ guard_visual.up=guarding and showing
+ guard_visual.position=w.player.position+Vector3(0,0,7)
+ guard_visual.quality(w.reduce_fx or w.performance_limited)
  tractor_visual.visible=showing and 'tractor' in parts
  tractor_visual.position=w.player.position+Vector3(0,14,-8)
  tractor_visual.put('strength',(.9 if pulling>0 else .22)*(.5 if w.reduce_fx else 1.0))

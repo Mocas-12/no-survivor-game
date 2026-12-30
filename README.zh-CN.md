@@ -3,7 +3,7 @@
 
 # No Survivor Game
 
-[在线试玩](https://mocas-12.github.io/no-survivor-game/?v=orbit-20261230) · [English](./README.md) · [日本語](./README.ja-JP.md)
+[在线试玩](https://mocas-12.github.io/no-survivor-game/?v=film-20261230) · [English](./README.md) · [日本語](./README.ja-JP.md)
 
 三幕科幻生存射击：自由武器构筑、分支机型与机械暴走Boss。
 

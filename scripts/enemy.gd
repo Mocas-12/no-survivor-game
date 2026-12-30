@@ -132,6 +132,9 @@ func _physics_process(delta):
 	velocity = vel+shove
 	shove*=exp(-SETTLE*delta)
 	if model.has_method("steer"): model.steer(velocity,delta)
+	if has_meta("projected_shield_until"):
+		var film=get_node_or_null("ShieldFilm")
+		if film: film.up=get_tree().current_scene.run_time<float(get_meta("projected_shield_until"))
 	if has_meta("salvage_carrier"):
 		velocity=Vector3(0,-14,0) if get_meta("first_salvage",false) else Vector3(65,-5,0)
 		if position.x>600: queue_free();return
@@ -187,7 +190,10 @@ func knockback(v: Vector3):
 func take_damage(amount):
 	if dead:
 		return
-	if get_tree().current_scene.run_time<float(get_meta("projected_shield_until",0)): amount*=.65
+	if get_tree().current_scene.run_time<float(get_meta("projected_shield_until",0)):
+		amount*=.65
+		var film=get_node_or_null("ShieldFilm")
+		if film: film.strike(global_position+Vector3(randf_range(-18,18),-40,0))
 	health -= amount
 	if model.has_method("impact"): model.impact(amount)
 	if health <= 0:
@@ -216,5 +222,6 @@ func die():
 	$Sparks.emitting = false
 	if model:
 		model.visible = false
+	if has_node("ShieldFilm"): $ShieldFilm.up=false
 	await get_tree().create_timer(0.6).timeout
 	queue_free()

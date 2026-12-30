@@ -301,21 +301,14 @@ static func _build_aura(w, id: String) -> void:
 			_motes(w, col, 9, 0.9, 34.0, 3.8, 0.0, 0.0, Vector3.ZERO, 0.5, 0.9)
 		"aegis":
 			pass   # 护盾只有能量泡，干净一些
-	# 相位护盾：包裹机体的半透明能量泡，呼吸明暗
+	# 相位护盾：水滴形能量膜贴合机体，受击处才显出结构
 	if id == "aegis":
-		var bubble := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 62.0
-		sm.height = 124.0
-		bubble.mesh = sm
-		var bm := ShaderMaterial.new()
-		bm.shader = preload("res://scripts/energy_shell.gdshader")
-		bm.set_shader_parameter("tint", Color(col.r, col.g, col.b, 0.16))
-		bubble.material_override = bm
-		w._aura.add_child(bubble)
-		var bt := bubble.create_tween().set_loops()
-		bt.tween_property(bm, "shader_parameter/tint:a", 0.26, 0.7)
-		bt.tween_property(bm, "shader_parameter/tint:a", 0.13, 0.7)
+		var Film := preload("res://scripts/shield_film.gd")
+		var reach: float = (46.0 + w.player.form * 0.9)
+		var film := Film.new().setup(Film.SHELL, Vector2(reach, reach * 1.18), col, Color("4f7bff"), 7.0)
+		film.name = "ShieldFilm"
+		film.quality(w.reduce_fx or w.performance_limited)
+		w._aura.add_child(film)
 
 # 能力环绕粒子通用构建：环状/球状发射 + 可选轨道旋转
 static func _motes(w, col: Color, amount: int, life: float, ring_radius: float, orbital: float, vel_min: float, vel_max: float, grav: Vector3, smin: float, smax: float, mesh: Mesh = null) -> void:

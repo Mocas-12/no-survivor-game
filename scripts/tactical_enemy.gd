@@ -25,6 +25,7 @@ static func tick(e,dt: float) -> void:
 		"projector":
 			for target in preload("res://scripts/element_reactions.gd").nearby(e,170,3):
 				target.set_meta("projected_shield_until",w.run_time+1.8)
+				cover(target)
 		"minelayer":
 			for side in [-1,1]:
 				w.spawn_enemy_bullet(e.global_position,Vector3(side*.35,-1,0).normalized(),15,1,0,0,"mine")
@@ -34,6 +35,15 @@ static func tick(e,dt: float) -> void:
 			w.spawn_enemy_bullet(e.global_position,Vector3.DOWN,150,1,0,0,"phantom")
 		"bomber":
 			for angle in [-.4,0,.4]: w.spawn_enemy_bullet(e.global_position,Vector3.DOWN.rotated(Vector3.BACK,angle),160,1,0,0,"hunter")
+
+## Projected protection used to be invisible: damage simply dropped. Now the craft wears it.
+static func cover(target) -> void:
+	if not is_instance_valid(target.get("model")) or target.has_node("ShieldFilm") or "boss_id" in target: return
+	var Film:=preload("res://scripts/shield_film.gd")
+	var size: Vector3=preload("res://scripts/blender_fleet.gd").visible_bounds(target.model).size*absf(target.model.scale.x)
+	var film: Node3D=Film.new().setup(Film.SHELL,Vector2(maxf(26,size.x*.5+9),maxf(28,size.y*.5+7)),Color("b9a4ff"),Color("5a6bff"),8.0,-1.0)
+	film.name="ShieldFilm"
+	target.add_child(film)
 
 static func split(e) -> void:
 	if e.kind!="splitter": return
