@@ -29,10 +29,45 @@ static func _style_mesh(p_style: String) -> Mesh:
 static func _style_mat(p_style: String) -> StandardMaterial3D:
 	return PG.material(p_style,true)
 
+static var _skins: Dictionary={}
+static func hostile_material(id: String) -> StandardMaterial3D:
+	if not _skins.has(id):
+		var color: Color=PG.ENEMY.get(id,Color("f2a468"))
+		var m:=StandardMaterial3D.new()
+		m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color=color.lerp(Color.WHITE,.55)
+		_skins[id]=m
+	return _skins[id]
+
+static func halo_mesh(id: String) -> QuadMesh:
+	var key:="halo_"+id
+	if not _skins.has(key):
+		var quad:=QuadMesh.new()
+		quad.size=Vector2.ONE*(46.0 if id!="mine" else 40.0)
+		var m:=ShaderMaterial.new()
+		m.shader=preload("res://scripts/soft_halo.gdshader")
+		m.set_shader_parameter("tint",PG.ENEMY.get(id,Color("f2a468")))
+		m.set_shader_parameter("strength",.95)
+		quad.material=m
+		_skins[key]=quad
+	return _skins[key]
+
 func _ready():
 	scale=Vector3.ONE*.75
 	$Mesh.mesh = preload("res://scripts/weapon_projectile.gd").mesh({"shooter":"pulse","destructor":"rail","interceptor":"blade","fortress":"beam","hunter":"missile","phantom":"rail","mine":"mine"}.get(style,"pulse"),"fire" if style in ["shooter","destructor","mine"] else "lightning")
 	$Mesh.material_override = preload("res://scripts/weapon_projectile.gd").material("fire" if style in ["shooter","destructor","mine"] else "lightning")
+	if style=="mine":
+		$Mesh.mesh=preload("res://scripts/hull_materials.gd").prop_mesh("mine",22.0)
+		$Mesh.material_override=null
+	else:
+		# 敌弹必须一眼可辨：统一的高亮弹芯 + 来源色光晕；只放大外观，判定半径不变
+		$Mesh.material_override=hostile_material(style)
+		$Mesh.scale=Vector3.ONE*1.45
+	var halo:=MeshInstance3D.new()
+	halo.mesh=halo_mesh(style)
+	halo.position.z=-3
+	halo.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(halo)
 	var shape:=SphereShape3D.new()
 	shape.radius=3.2 if style!="mine" else 5.0
 	$Collision.shape=shape
@@ -79,7 +114,8 @@ func _physics_process(delta):
 		if age>5.5:
 			queue_free()
 			return
-		$Mesh.scale=Vector3.ONE*(.9+sin(age*10)*.12)
+		$Mesh.scale=Vector3.ONE*(1.0+sin(age*10)*.06)
+		$Mesh.rotation.z+=delta*.8
 		if age>=1.0: $Collision.set_deferred("disabled",false)
 	# 追踪弹：向玩家方向缓慢转向
 	if homing > 0.0 and homing_time > 0.0:

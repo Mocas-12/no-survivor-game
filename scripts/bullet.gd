@@ -19,6 +19,7 @@ const ELEMENT_COLORS := {
 
 # --- 静态共享缓存与对象池 ---
 static var _pool: Array = []
+static var active_count := 0     # 在飞子弹数：发射预算直接读取，不再每发遍历全组
 
 # 从池里取一颗可复用的子弹（仍在场景树中）；空池返回 null，由调用方实例化新弹
 static func take() -> Node:
@@ -115,6 +116,7 @@ func launch(p_damage: int, p_element: String, p_speed_mul: float, p_wave: float,
 	dir = p_dir
 	global_position = p_pos
 	visible = true
+	if not _active: active_count += 1
 	_active = true
 	set_process(true)
 	set_deferred("monitoring", true)
@@ -353,6 +355,7 @@ func _recycle():
 	if not _active:
 		return
 	_active = false
+	active_count -= 1
 	set_process(false)
 	visible = false
 	homing_time = 0.0
@@ -364,6 +367,12 @@ func _recycle():
 		_pool.append(self)
 	else:
 		queue_free()
+
+func _exit_tree():
+	# 场景重开时仍在飞的子弹随场景释放，计数一并归还
+	if _active:
+		_active = false
+		active_count -= 1
 
 # 当有物体进入子弹的检测范围时
 func _on_body_entered(body):

@@ -3,20 +3,19 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://05yl3ecxn1p4"
-path.s3tc="res://.godot/imported/stars_near.png-05a01ace5423d7a77a6a1096424a3fbb.s3tc.ctex"
+path="res://.godot/imported/stars_near.png-05a01ace5423d7a77a6a1096424a3fbb.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/stars_near.png"
-dest_files=["res://.godot/imported/stars_near.png-05a01ace5423d7a77a6a1096424a3fbb.s3tc.ctex"]
+dest_files=["res://.godot/imported/stars_near.png-05a01ace5423d7a77a6a1096424a3fbb.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=1
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

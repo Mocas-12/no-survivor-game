@@ -11,12 +11,12 @@ const ACCENTS := [Color(0.35, 0.88, 1.0), Color(0.55, 1.0, 0.82), Color(0.43, 1.
 const PLAYER_SHIPS := ["Bob", "Spitfire", "Challenger", "Pancake", "Striker", "Dispatcher", "Executioner", "Insurgent", "Imperial", "Omen"]
 # 敌机 6 种：[飞船, 涂装, 归一化长度, 辨识光色]
 const ENEMY_SHIPS := {
-	"normal": ["Spitfire", "Red", 54.0, Color(1, 0.35, 0.4)],
-	"fast": ["Striker", "Orange", 58.0, Color(1, 0.62, 0.25)],
-	"swift": ["Bob", "Purple", 46.0, Color(0.72, 1, 0.35)],
-	"shooter": ["Dispatcher", "Blue", 50.0, Color(0.55, 0.75, 1)],
-	"shield": ["Challenger", "Red", 48.0, Color(0.9, 0.92, 1.0)],
-	"tank": ["Imperial", "Purple", 72.0, Color(0.72, 0.4, 1)],
+	"normal": ["Spitfire", "Red", 64.0, Color(1, 0.35, 0.4)],
+	"fast": ["Striker", "Orange", 68.0, Color(1, 0.62, 0.25)],
+	"swift": ["Bob", "Purple", 56.0, Color(0.72, 1, 0.35)],
+	"shooter": ["Dispatcher", "Blue", 60.0, Color(0.55, 0.75, 1)],
+	"shield": ["Challenger", "Red", 58.0, Color(0.9, 0.92, 1.0)],
+	"tank": ["Imperial", "Purple", 82.0, Color(0.72, 0.4, 1)],
 }
 # Boss 6 种：毁灭者/拦截者/要塞/猎手/幻影 + 6=OMEGA 灭世母舰（终局）
 const BOSS_SHIPS := {
@@ -153,42 +153,70 @@ static func glow_mat(color: Color, energy := 2.2) -> StandardMaterial3D:
 	m.emission_energy_multiplier = energy
 	return m
 
-# 经验水晶三档：白（小）/ 绿（中）/ 紫（大），按敌机血量掉落
+# 经验水晶三档：蓝（小）/ 绿（中）/ 紫（大），按敌机血量掉落
 const GEM_TIERS := {
-	1: {"size": Vector3(9, 9, 6), "color": Color(0.93, 0.95, 1.0)},
-	2: {"size": Vector3(13, 13, 9), "color": Color(0.4, 1.0, 0.5)},
-	3: {"size": Vector3(18, 18, 12), "color": Color(0.8, 0.45, 1.0)},
+	1: {"size": Vector3(11, 11, 7), "color": Color(0.45, 0.80, 1.0)},
+	2: {"size": Vector3(15, 15, 10), "color": Color(0.4, 1.0, 0.5)},
+	3: {"size": Vector3(20, 20, 13), "color": Color(0.8, 0.45, 1.0)},
 }
 
+static var _gem_cache: Dictionary = {}
+
 static func build_gem(tier := 1) -> Node3D:
-	# 旋转的水晶方块（父节点负责旋转动画）
-	var cfg: Dictionary = GEM_TIERS.get(tier, GEM_TIERS[1])
+	# 切面晶体：双锥六棱柱，外壳吃环境反射，内核微光；网格与材质按档位共享
 	var root := Node3D.new()
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = cfg["size"]
-	mi.mesh = bm
-	mi.rotation_degrees = Vector3(0, 0, 45)
-	mi.material_override = glow_mat(cfg["color"], 2.4)
-	root.add_child(mi)
+	if not _gem_cache.has(tier):
+		var cfg: Dictionary = GEM_TIERS.get(tier, GEM_TIERS[1])
+		var size: Vector3 = cfg["size"]
+		var shell := StandardMaterial3D.new()
+		shell.albedo_color = Color(cfg["color"]).lightened(0.15)
+		shell.metallic = 0.65
+		shell.roughness = 0.08
+		shell.emission_enabled = true
+		shell.emission = cfg["color"]
+		shell.emission_energy_multiplier = 0.55
+		var halo := ShaderMaterial.new()
+		halo.shader = preload("res://scripts/soft_halo.gdshader")
+		halo.set_shader_parameter("tint", cfg["color"])
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE * size.y * 3.4
+		_gem_cache[tier] = [crystal(size.x * 0.40, size.y * 0.95), shell, quad, halo]
+	var parts: Array = _gem_cache[tier]
+	for i in 2:
+		var mi := MeshInstance3D.new()
+		mi.mesh = parts[i * 2]
+		mi.material_override = parts[i * 2 + 1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position.z = -4.0 * i
+		root.add_child(mi)
 	return root
 
+# 硬切面晶体：上下不等长的六棱双锥，每个面独立法线
+static func crystal(radius: float, half: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := [[0.0, half], [radius * 0.62, half * 0.66], [radius, half * 0.18], [radius * 0.92, -half * 0.30], [radius * 0.45, -half * 0.74], [0.0, -half]]
+	for k in rings.size() - 1:
+		for i in 6:
+			var a := TAU * i / 6.0
+			var b := TAU * (i + 1) / 6.0
+			var p := []
+			for q in [[rings[k], a], [rings[k], b], [rings[k + 1], b], [rings[k + 1], a]]:
+				p.append(Vector3(cos(q[1]) * q[0][0], q[0][1], sin(q[1]) * q[0][0]))
+			for tri in [[0, 1, 2], [0, 2, 3]]:
+				var n: Vector3 = (p[tri[2]] - p[tri[0]]).cross(p[tri[1]] - p[tri[0]])
+				if n.length_squared() < 0.0001:
+					continue
+				for j in tri:
+					st.set_normal(n.normalized())
+					st.add_vertex(p[j])
+	return st.commit()
 
 static func build_core() -> Node3D:
+	# 进化核心：装甲反应堆舱（与舰体同一套烘焙材质）
 	var root := Node3D.new()
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(24, 24, 12)
-	mi.mesh = bm
-	mi.rotation_degrees = Vector3(0, 0, 45)
-	mi.material_override = glow_mat(Color(1.0, 0.82, 0.3), 2.6)
-	root.add_child(mi)
-	var sm := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 6.0
-	sphere.height = 12.0
-	sm.mesh = sphere
-	sm.position = Vector3(0, 0, 7)
-	sm.material_override = glow_mat(Color(0.7, 0.98, 1.0), 3.0)
-	root.add_child(sm)
+	var model: Node3D = preload("res://scripts/hull_materials.gd").instantiate("core")
+	model.rotation.x = PI / 2
+	model.scale = Vector3.ONE * 6.2
+	root.add_child(model)
 	return root

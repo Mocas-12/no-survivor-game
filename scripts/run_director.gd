@@ -34,6 +34,7 @@ var seen := {}
 var run_seen: Array[String] = []
 var recorded := false
 var archive_panel: PanelContainer
+var touch_buttons: Array[Button]=[]
 var archive_button: Button
 var close_archive: Button
 var start_loadout: Button
@@ -84,7 +85,7 @@ func _process(_dt: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and event.pressed:
-		for b in [archive_button,close_archive,start_loadout]:
+		for b in [archive_button,close_archive,start_loadout]+touch_buttons:
 			if b and b.is_visible_in_tree() and b.get_global_rect().has_point(event.position):
 				b.pressed.emit()
 				get_viewport().set_input_as_handled()
@@ -257,7 +258,16 @@ func discover(id: String) -> void:
 
 func request_evolution(form: int) -> void:
 	if w.dying: return
-	if evolution_count+evolution_queue.size()>=3: return
+	if evolution_count+evolution_queue.size()>=3:
+		# 三次进化已满：后续核心转成补给，而不是捡了没有任何反应
+		w.health=mini(w.max_health,w.health+4)
+		w.pending_level_ups+=1
+		if w.get("salvage")!=null: w.salvage.add_energy(60)
+		w._toast(text("核心过载 · 修复装甲并获得一次强化","CORE SURGE · repairs and a bonus upgrade"),Color("e7bf78"))
+		w.play_sfx("transform",-6)
+		w.spawn_ring(w.player.position,Color("e7bf78"),.3,3.0,.55)
+		w.update_ui()
+		return
 	evolution_queue.append(form)
 	if not choosing and w.run_time>=morph_until: present_evolution()
 
@@ -457,7 +467,7 @@ func build_ui() -> void:
 
 func refresh_hud() -> void:
 	if not overlay_label: return
-	overlay_label.visible=not w.start_panel.visible and not w.dying and not w.levelup_panel.visible and not choosing and (w.get("salvage")==null or not w.salvage.panel.visible) and (w.get("campaign")==null or not w.campaign.panel.visible)
+	overlay_label.visible=not w.boss_bar.visible and not w.warning_label.visible and not w.pause_panel.visible and not w.start_panel.visible and not w.dying and not w.levelup_panel.visible and not choosing and (w.get("salvage")==null or not w.salvage.panel.visible) and (w.get("campaign")==null or not w.campaign.panel.visible)
 	var main:=text("普通主炮","Standard cannon") if w.player.element=="normal" else preload("res://scripts/i18n.gd").T("card_"+w.player.element)
 	if w.player.catalyst!="": main+=" + "+preload("res://scripts/i18n.gd").T("card_"+w.player.catalyst)
 	if w.player.element=="normal" and w.player.pierce_level>0: main=text("贯穿主炮","Piercing cannon")

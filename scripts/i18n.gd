@@ -15,15 +15,15 @@ const STR := {
 		"final": "最终积分: %d    等级: %d",
 		"game_over": "游戏结束",
 		"start_title": "准备战斗",
-		"start_hint": "电脑：移动鼠标驾驶战机（火力全自动）\n手机：左半屏摇杆移动\n建议横屏游玩",
+		"start_hint": "鼠标 / WASD / 手柄驾驶，火力全自动\n空格释放武装爆发，Esc 暂停\n手机：左半屏摇杆，建议横屏",
 		"btn_start": "开始战斗",
 		"btn_restart": "重新开始",
 		"btn_quit": "退出游戏",
 		"btn_resume": "继续游戏",
 		"btn_pause_mini": "暂停",
 		"pause_title": "已暂停",
-		"sound_on": "声音：开",
-		"sound_off": "声音：关",
+		"sound_on": "打开声音",
+		"sound_off": "静音",
 		"fx_on": "减少闪光：开",
 		"fx_off": "减少闪光：关",
 		"levelup_title": "～ 进化！选择一项强化 ～",
@@ -97,15 +97,15 @@ const STR := {
 		"final": "FINAL SCORE: %d    LEVEL: %d",
 		"game_over": "GAME OVER",
 		"start_title": "READY FOR BATTLE",
-		"start_hint": "PC: fly with the mouse (guns are fully automatic)\nMobile: left-half touch joystick to move\nLandscape recommended",
+		"start_hint": "Mouse, WASD or gamepad to fly; guns are automatic\nSpace releases your burst, Esc pauses\nMobile: left-half joystick, landscape",
 		"btn_start": "START",
 		"btn_restart": "RESTART",
 		"btn_quit": "QUIT",
 		"btn_resume": "RESUME",
 		"btn_pause_mini": "PAUSE",
 		"pause_title": "PAUSED",
-		"sound_on": "SOUND: ON",
-		"sound_off": "SOUND: OFF",
+		"sound_on": "UNMUTE",
+		"sound_off": "MUTE",
 		"fx_on": "REDUCED FLASH: ON",
 		"fx_off": "REDUCED FLASH: OFF",
 		"levelup_title": "～ LEVEL UP! PICK AN UPGRADE ～",
@@ -174,8 +174,17 @@ static var _lang := ""
 
 static func lang() -> String:
 	if _lang == "":
+		var saved: String = str(preload("res://scripts/save.gd").load_data().get("lang", ""))
+		if saved in ["zh", "en"]:
+			_lang = saved
+			return _lang
 		_lang = "zh" if OS.get_locale_language().begins_with("zh") else "en"
 	return _lang
+
+# 玩家手动选择的语言写入存档，优先于系统语言
+static func choose(value: String) -> void:
+	_lang = value
+	preload("res://scripts/save.gd").save_data({"lang": value})
 
 const RUN_TEXT = {
 		"card_pierce":["贯穿弹芯","Piercing core"],"card_pierce_d":["主炮贯穿额外目标，适合突破盾墙","Main rounds pierce extra targets"],

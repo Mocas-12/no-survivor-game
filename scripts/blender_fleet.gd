@@ -1,6 +1,7 @@
 extends RefCounted
 ## Tier meshes are loaded on demand; form modules share their immutable geometry.
 const MOTION=preload("res://scripts/blender_fleet_motion.gd")
+const HULL=preload("res://scripts/hull_materials.gd")
 static var enabled:=true
 static var resources: Dictionary={}
 const FAMILIES=["common","assault","escort","siege"]
@@ -9,7 +10,7 @@ static func visible_bounds(node: Node3D, parent_transform:=Transform3D.IDENTITY)
 	var transform: Transform3D=parent_transform*node.transform
 	var bounds:=AABB()
 	if not node.visible: return bounds
-	if node is MeshInstance3D: bounds=transform*node.mesh.get_aabb()
+	if node is MeshInstance3D and node.name!=&"SM_Plume": bounds=transform*node.mesh.get_aabb()
 	for child in node.get_children():
 		if child is Node3D: bounds=bounds.merge(visible_bounds(child,transform))
 	return bounds
@@ -19,12 +20,11 @@ static func build(family: String, form: int) -> Node3D:
 	form=clampi(form,0,19)
 	var tier:=form/5
 	var key:=family+"-"+str(tier)
-	if not resources.has(key):
-		resources[key]=load("res://assets/ships/blender-fleet/"+key+".glb")
 	var root:=MOTION.new()
 	root.name="FleetAssembly"
 	root.family=family
-	var model: Node3D=resources[key].instantiate()
+	var model: Node3D=HULL.instantiate(key)
+	resources[key]=HULL.scenes[key]
 	model.rotation.x=PI/2
 	root.add_child(model)
 	var owned: Dictionary={}

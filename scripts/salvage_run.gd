@@ -67,9 +67,11 @@ func build_ui():
  hud.add_theme_font_size_override('font_size',14);hud.add_theme_color_override('font_color',Color('c7dce3'));w.get_node('UI').add_child(hud)
  event_label=Label.new();event_label.position=Vector2(340,143);event_label.size=Vector2(470,42);event_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  event_label.add_theme_font_size_override('font_size',14);event_label.add_theme_color_override('font_color',Color('e7bf78'));event_label.mouse_filter=Control.MOUSE_FILTER_IGNORE;w.get_node('UI').add_child(event_label)
- burst_button=Button.new();burst_button.position=Vector2(970,540);burst_button.size=Vector2(162,68)
+ burst_button=Button.new();burst_button.position=Vector2(970,518);burst_button.size=Vector2(162,68)
  burst_button.theme=preload('res://scripts/visual_ui.gd').theme();burst_button.pressed.connect(activate);w.get_node('UI').add_child(burst_button)
- source_button=Button.new();source_button.position=Vector2(970,611);source_button.size=Vector2(162,27)
+ source_button=Button.new();source_button.position=Vector2(970,606);source_button.size=Vector2(162,27)
+ for state in ['normal','hover','pressed','disabled']:
+  var slim=burst_button.theme.get_stylebox(state,'Button').duplicate();slim.content_margin_top=4;slim.content_margin_bottom=4;source_button.add_theme_stylebox_override(state,slim)
  source_button.theme=burst_button.theme;source_button.add_theme_font_size_override('font_size',12);source_button.pressed.connect(cycle_source);w.get_node('UI').add_child(source_button)
  var center:=CenterContainer.new();center.process_mode=Node.PROCESS_MODE_ALWAYS;center.mouse_filter=Control.MOUSE_FILTER_IGNORE
  w.get_node('UI').add_child(center);center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -109,6 +111,9 @@ func burst_name() -> String:
  var names={'reflect':['反射推进','REFLECT'],'detonate':['雷场引爆','DETONATE'],'gather':['牵引冲击','TRACTOR'],'bomb':['尾翼轰炸','BOMB RUN'],'barrage':['贯穿齐射','BARRAGE'],'beam':['光束超容','BEAM SURGE'],'overclock':['弹幕超频','OVERCLOCK']}
  var names_row=names[burst_kind()];return names_row[0 if preload('res://scripts/i18n.gd').lang()=='zh' else 1]
 func _input(event):
+ if event is InputEventJoypadButton and event.pressed and not panel.visible and allowed():
+  if event.button_index==JOY_BUTTON_A: activate();get_viewport().set_input_as_handled();return
+  if event.button_index==JOY_BUTTON_Y: cycle_source();get_viewport().set_input_as_handled();return
  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_SPACE and not panel.visible and allowed():
   activate();get_viewport().set_input_as_handled()
  var pointer: bool=(event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT)
@@ -125,7 +130,7 @@ func _input(event):
    cycle_source();get_viewport().set_input_as_handled()
 func _process(dt):
  var showing: bool=not w.start_panel.visible and not w.dying and not w.game_over_panel.visible and not w.victory_panel.visible
- burst_button.visible=showing and not w.levelup_panel.visible and not w.director.choosing and not panel.visible and not w.campaign.panel.visible
+ burst_button.visible=showing and not w.pause_panel.visible and not w.levelup_panel.visible and not w.director.choosing and not panel.visible and not w.campaign.panel.visible
  hud.visible=burst_button.visible;event_label.visible=burst_button.visible
  source_button.visible=burst_button.visible
  for mount in mounts:
@@ -200,7 +205,7 @@ func ready(id: String,seconds: float) -> bool:
  if float(cooldowns.get(id,0))>0: return false
  cooldowns[id]=seconds;return true
 func fire_round(pos: Vector3,direction: Vector3,weapon: String,damage: int):
- if get_tree().get_nodes_in_group('player_bullets').filter(func(b):return b._active).size()>220: return null
+ if w.player.BulletScript.active_count>220: return null
  var b=w.player.new_round();b.launch(damage,w.player.element,1,0,0,0,1,pos,direction)
  for mount in mounts:
   if is_instance_valid(mount): mount.position.y=-9
@@ -334,7 +339,7 @@ func present(id: String):
   buttons[i].text=part_title(offered[i])+'\n'+PARTS[offered[i]][2 if preload('res://scripts/i18n.gd').lang()=='zh' else 3]
   if offered[i] in parts: buttons[i].text+='\n'+TXT.pick('已装配 · 回收+35能量，修复2装甲','Owned · +35 energy, repair 2 armor')
   elif parts.size()>=2: buttons[i].text+='\n'+TXT.pick('替换：','Replace: ')+part_title(parts[0])
- panel.show();w.director.refresh_hud();get_tree().paused=true;w.get_node('TouchUI').reset();w.pause_button.hide()
+ panel.show();buttons[0].grab_focus();w.director.refresh_hud();get_tree().paused=true;w.get_node('TouchUI').reset();w.pause_button.hide()
 func install(id: String):
  burst_source=id
  if id in parts:
