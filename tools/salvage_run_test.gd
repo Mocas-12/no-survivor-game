@@ -77,6 +77,7 @@ func run():
  check(e.health<10000,'Repeated aligned hits trigger focus breach')
  p.modules={'shield_clone':true};run.cooldowns.clear()
  var shield=w.enemy_scene.instantiate();shield.setup('shield');w.add_child(shield);shield.set_physics_process(false);shield.health=1
+ for r in get_nodes_in_group('player_bullets'): r._recycle()
  var old_rounds: int=get_nodes_in_group('player_bullets').filter(func(r):return r._active).size()
  shield.take_damage_silent(2);await process_frame
  check(get_nodes_in_group('player_bullets').filter(func(r):return r._active).size()>=old_rounds+6,'Destroying a shield releases the actual copied volley')

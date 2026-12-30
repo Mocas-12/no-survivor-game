@@ -49,10 +49,11 @@ func change_act(value: int):
 func spawn_prop(side: int,y: float=510):
 	if scenery.size()>=4: return
 	var prop=preload("res://scripts/station_scenery.gd").build(act,serial)
-	prop.position=Vector3(side*535,y,-80)
+	prop.position=Vector3(side*610,y,-110)
 	if side<0: prop.rotation.z+=PI
 	add_child(prop)
-	scenery.append({"node":prop,"age":0.0,"act":act,"x":prop.position.x,"speed":38.0})
+	# 开场就在画面里的两段直接点亮；其余从屏幕外进入
+	scenery.append({"node":prop,"age":2.0 if y<480 else 0.0,"act":act,"x":prop.position.x,"speed":38.0})
 	serial+=1
 func advance(dt: float,steer: float,low: bool,reduced_motion: bool):
 	clock+=dt
@@ -69,15 +70,14 @@ func advance(dt: float,steer: float,low: bool,reduced_motion: bool):
 		var item=scenery[i]
 		var prop: Node3D=item.node
 		item.age+=dt
+		if item.act!=act: item.speed=minf(260.0,item.speed+dt*120)   # 换幕时加速驶离，而不是原地变黑
 		prop.position.y-=dt*item.speed*(.4 if reduced_motion else 1.0)
 		prop.position.x=item.x-steer*(3 if reduced_motion else 12)
-		var fade: float=minf(1,item.age/2)*clampf((prop.position.y+550)/100,0,1)
-		if item.act!=act: fade*=1-blend
-		for mesh in prop.get_children():
-			if mesh is MeshInstance3D:
-				mesh.visible=not (low and mesh.get_meta('minor_detail',false))
-				mesh.transparency=1.0-fade*.75
-		if prop.position.y< -560 or (item.act!=act and transition_time>=4):
+		var fade: float=minf(1,item.age/2)
+		if absf(fade-float(item.get("fade",-1.0)))>.004:
+			item["fade"]=fade
+			preload("res://scripts/station_scenery.gd").fade(prop,fade)
+		if prop.position.y< -560:
 			prop.queue_free()
 			scenery.remove_at(i)
 	dust.visible=not reduced_motion

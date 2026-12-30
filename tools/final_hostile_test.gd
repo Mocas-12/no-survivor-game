@@ -15,15 +15,18 @@ func run() -> void:
 		var meshes=model.find_children("*","MeshInstance3D",true,false)
 		var triangles:=0
 		var normal_maps:=0
+		var roles: Dictionary={}
 		for piece in meshes:
 			for surface in piece.mesh.get_surface_count():
 				var arrays: Array=piece.mesh.surface_get_arrays(surface)
 				triangles+=arrays[Mesh.ARRAY_INDEX].size()/3 if arrays[Mesh.ARRAY_INDEX]!=null else arrays[Mesh.ARRAY_VERTEX].size()/3
 				var mat=piece.get_active_material(surface)
+				roles[mat.resource_name]=true
 				if mat is StandardMaterial3D and mat.normal_enabled and mat.normal_texture!=null: normal_maps+=1
-		var budget:=14000 if entry[0]=="boss" else 4500
+		var budget:=26000 if entry[0]=="boss" else 9000
 		check(triangles>0 and triangles<=budget,"Triangle budget "+str(entry))
-		check(meshes.size()>=3 and meshes.size()<=12,"Articulated draw groups "+str(entry))
+		check(meshes.size()>=(3 if entry[0]=="boss" else 2) and meshes.size()<=14,"Articulated draw groups "+str(entry))
+		check(roles.has("MAT_Energy") and roles.has("MAT_Plume") and roles.size()==3,"Lights and exhaust bound in every phase "+str(entry))
 		check(normal_maps>0,"Baked surface normals "+str(entry))
 		var bounds=preload("res://scripts/blender_fleet.gd").visible_bounds(model)
 		check(bounds.size.z>4 and bounds.size.x>25,"True 3D volume "+str(entry))

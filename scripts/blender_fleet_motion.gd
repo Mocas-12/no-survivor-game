@@ -9,7 +9,7 @@ var family:="common"
 func configure() -> void:
 	for piece in find_children("SM_*","MeshInstance3D",true,false):
 		var role:=String(piece.name).trim_prefix("SM_")
-		if role.begins_with("Stage") or role=="Hull": continue
+		if role.begins_with("Stage") or role in ["Hull","Plume"]: continue
 		var pivot:=Node3D.new()
 		pivot.name=role+"Pivot"
 		var parent:=piece.get_parent()

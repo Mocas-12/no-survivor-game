@@ -1,5 +1,6 @@
 extends RefCounted
 const MOTION=preload("res://scripts/hostile_motion.gd")
+const HULL=preload("res://scripts/hull_materials.gd")
 const FLEET=preload("res://scripts/blender_fleet.gd")
 static var enabled:=true
 static var resources: Dictionary={}
@@ -7,13 +8,13 @@ const ENEMIES=["normal","fast","swift","shooter","shield","tank"]
 
 static func build(role: String,id: int,length: float,down:=true,phase:=1) -> Node3D:
 	var key:=role+"-"+str(id)+("-p"+str(phase) if phase>1 else "")
-	if not resources.has(key): resources[key]=load("res://assets/ships/"+("hostiles-final/" if role in ["boss","tactical"] else "blender-hostiles/")+key+".glb")
 	var root:=MOTION.new()
 	root.name="HostileHull"
 	root.hostile_role=role
 	root.kind=id
 	root.family="siege" if role=="boss" else "common"
-	var model: Node3D=resources[key].instantiate()
+	var model: Node3D=HULL.instantiate(key)
+	resources[key]=HULL.scenes[key]
 	root.render_model=model
 	model.rotation.x=PI/2
 	root.add_child(model)

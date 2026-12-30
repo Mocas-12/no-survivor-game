@@ -131,7 +131,7 @@ static func hit(b,target,world) -> void:
 
 static func split(p,pos: Vector3,dir: Vector3,damage: int,element: String) -> void:
 	if not is_instance_valid(p) or not p.is_inside_tree(): return
-	if p.get_tree().get_nodes_in_group("player_bullets").filter(func(b):return b._active).size()>230: return
+	if p.BulletScript.active_count>230: return
 	for angle in [-.42,.42]:
 		var b=p.new_round()
 		b.launch(maxi(1,damage/2),element,.75,0,0,0,1,pos,dir.rotated(Vector3.BACK,angle))

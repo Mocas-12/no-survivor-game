@@ -5,6 +5,7 @@ extends CharacterBody3D
 const BulletScene := preload("res://scenes/bullet.tscn")
 const BulletScript := preload("res://scripts/bullet.gd")
 const MB := preload("res://scripts/model_builder.gd")
+const FX := preload("res://scripts/fx.gd")
 
 @export var follow_speed = 1300    # 鼠标跟随速度（越大跟得越紧）
 @export var speed = 400            # 移动速度（摇杆移动 / 疾跑强化用）
@@ -46,6 +47,8 @@ var previous_position := Vector3.ZERO
 var fire_timer = 0.0
 var use_touch = false              # 触屏设备：摇杆专属移动
 var model: Node3D = null           # 当前 3D 机体模型
+var steer_mode := "mouse"           # 最近使用的操控方式：mouse / keys（键盘或手柄）
+var hit_flash := 0.0
 var autopilot := false             # 无头平衡测试钩子（tools/balance_test.gd）：接管移动，默认关闭
 var autopilot_target := Vector3.ZERO
 
@@ -57,6 +60,12 @@ func _ready():
 	_update_base_scale()
 	scale = Vector3.ONE * base_scale
 	_set_model(0)
+	# 尾焰由舰体自带的喷流网格表现，这里只留少量柔光余烬；枪口火花同样换成软粒子
+	$EngineTrail.mesh=FX.soft_particle(Color(0.4,0.85,1.0),1.5)
+	$EngineTrail.amount=10
+	$EngineTrail.position.y=-74.0
+	$MuzzleFlash.mesh=FX.soft_particle(Color(1.0,0.86,0.6),2.2)
+	$Glow.light_energy=0.35
 	var beam=preload("res://scripts/beam_weapon.gd").new()
 	beam.name="BeamWeapon"
 	add_child(beam)
@@ -79,12 +88,33 @@ func set_form(n: int, prebuilt: Node3D = null):
 	_set_model(n, prebuilt)
 	_update_base_scale()
 
+# 键盘（WASD / 方向键）与手柄左摇杆；物理键位，不受输入法和键盘布局影响
+func _steer_vector() -> Vector2:
+	var v := Vector2.ZERO
+	for pair in [[KEY_A, KEY_LEFT, Vector2.LEFT], [KEY_D, KEY_RIGHT, Vector2.RIGHT], [KEY_W, KEY_UP, Vector2.UP], [KEY_S, KEY_DOWN, Vector2.DOWN]]:
+		if Input.is_physical_key_pressed(pair[0]) or Input.is_physical_key_pressed(pair[1]): v += pair[2]
+	v = v.limit_length(1.0)
+	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
+	if stick.length() > 0.18: v = stick.limit_length(1.0)
+	return v
+
+func _input(event):
+	if event is InputEventMouseMotion and event.relative.length() > 1.5: steer_mode = "mouse"
+
+# 受击：机体短促闪白，配合无敌帧提示
+func flash_hit():
+	hit_flash = 1.0
+
 func _physics_process(delta):
+	var steer := _steer_vector()
+	if steer != Vector2.ZERO: steer_mode = "keys"
 	# 移动（游戏平面：x 左右、y 上下、z 恒 0）
 	var m = get_viewport().get_mouse_position()
 	if autopilot:
 		# 平衡测试的自动驾驶：与鼠标同速飞向目标点
 		position = position.move_toward(autopilot_target, follow_speed * delta)
+	elif steer_mode == "keys":
+		position += Vector3(steer.x, -steer.y, 0.0) * speed * 1.9 * delta
 	elif use_touch:
 		# 手机端移速加成 1.9x（≈760px/s）：旧值 1.25x 只有桌面鼠标跟随 1300px/s 的 38%，
 		# 同屏弹幕下实质更难；手感以真机复核为准（评估结论：平台机动性对等化）
@@ -99,6 +129,8 @@ func _physics_process(delta):
 		var bank := 0.0
 		if autopilot:
 			bank = clampf((autopilot_target.x - position.x) * 0.0015, -0.3, 0.3)
+		elif steer_mode == "keys":
+			bank = -steer.x * 0.3
 		elif use_touch:
 			bank = -touch_move.x * 0.3
 		else:
@@ -107,12 +139,17 @@ func _physics_process(delta):
 		if preload("res://scripts/blender_fleet.gd").enabled:
 			model.rotation.y=lerpf(model.rotation.y,-bank*.55,minf(8.0*delta,1.0))
 
+	if hit_flash > 0.0:
+		hit_flash = maxf(0.0, hit_flash - delta * 2.9)
+		var world = get_tree().current_scene
+		# 无敌帧内快速明灭；「减少闪光」开启时只保留屏幕边缘提示
+		if model: model.visible = hit_flash <= 0.0 or world.get("reduce_fx") == true or fmod(hit_flash * 7.0, 1.0) > 0.35
 	# 呼吸灯：机体自发光与跟随灯同步起伏（幅度调低，不遮盖机体本体细节）
 	glow_t += delta
 	var breath := 0.5 + 0.5 * sin(glow_t * 5.2)
 	if _glow_mat:
 		_glow_mat.emission_energy_multiplier = 0.9 + 0.22 * breath
-	$Glow.light_energy = 1.0 + 0.22 * breath
+	$Glow.light_energy = 0.30 + 0.10 * breath
 
 	last_contact+=delta
 	overdrive=maxf(0,overdrive-delta)
@@ -138,7 +175,8 @@ func _physics_process(delta):
 	fire_timer -= delta
 	if fire_timer <= 0:
 		shoot()
-		fire_timer = preload("res://scripts/arsenal.gd").interval(self)
+		# 保留不足一帧的余量：射速强化不再被 60Hz 物理帧取整吃掉
+		fire_timer = maxf(fire_timer + preload("res://scripts/arsenal.gd").interval(self), 0.0)
 
 func _hull_fire(heavy:=false) -> void:
 	if not is_instance_valid(model): return
@@ -147,7 +185,7 @@ func _hull_fire(heavy:=false) -> void:
 
 func shoot():
 	if weapon=="beam": return
-	if get_tree().get_nodes_in_group("player_bullets").filter(func(b):return b._active).size()>220: return
+	if BulletScript.active_count>220: return
 	_hull_fire()
 	var speed_mul = 1.4 if element == "wind" else 1.0
 	var spacing = (0.1 if branch=="assault" else 0.18) * spacing_scale
@@ -206,7 +244,7 @@ func fire_auxiliary():
 	if second_auxiliary!="": _fire_auxiliary_slot(second_auxiliary,second_auxiliary_level,1)
 
 func _fire_auxiliary_slot(slot: String,slot_level: int,side: int):
-	if get_tree().get_nodes_in_group("player_bullets").filter(func(b):return b._active).size()>230: return
+	if BulletScript.active_count>230: return
 	if is_instance_valid(model):
 		var hull: Node3D=model.get_meta("fleet_motion",model)
 		if hull.has_method("launch_bay"): hull.launch_bay()

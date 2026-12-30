@@ -30,12 +30,12 @@ func _init() -> void:
 					signature.append(hash(arrays[Mesh.ARRAY_VERTEX]))
 					var mat=mesh.get_active_material(i)
 					material_roles[mat.resource_name]=true
-					if mat.resource_name in ["MAT_IvoryPaint","MAT_BrushedMetal"]:
+					if mat.resource_name=="MAT_Hull":
 						check(mat.normal_enabled and mat.ao_enabled,"baked PBR maps")
 			check(stages==form%5,"visible stage modules")
-			check(triangles>5000 and triangles<=25000,"triangle budget")
+			check(triangles>3500 and triangles<=25000,"triangle budget")
 			maximum=maxi(maximum,triangles)
-			check(material_roles.size()<=6,"material role budget")
+			check(material_roles.size()<=3,"material role budget")
 			check(not signatures.has(hash(signature)),"geometry must change within family")
 			signatures[hash(signature)]=true
 			var before: Vector3=ship.moving[0].position

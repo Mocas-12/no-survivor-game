@@ -28,8 +28,8 @@ func run() -> void:
 					tris+=arrays[Mesh.ARRAY_INDEX].size()/3
 					signature.append(hash(arrays[Mesh.ARRAY_VERTEX]))
 					var mat=mesh.get_active_material(j)
-					if mat.resource_name=="MAT_IvoryPaint":check(mat.normal_enabled and mat.ao_enabled,"hostile baked maps")
-			check(tris<=(4300 if role=="enemy" else 14500),"hostile budget")
+					if mat.resource_name=="MAT_Hull":check(mat.normal_enabled and mat.ao_enabled,"hostile baked maps")
+			check(tris<=(9000 if role=="enemy" else 26000),"hostile budget")
 			check(not signatures.has(hash(signature)),"distinct hostile geometry")
 			signatures[hash(signature)]=true
 			model.shot()

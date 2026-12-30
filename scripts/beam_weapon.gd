@@ -45,10 +45,12 @@ func _ready():
         contacts.append(make_quad(Vector2(23,23),1))
     audio=AudioStreamPlayer.new()
     audio.volume_db=-13
+    audio.bus=&"SFX"
     add_child(audio)
     impact_audio=AudioStreamPlayer.new()
     impact_audio.stream=preload("res://assets/sounds/beam-impact.wav")
     impact_audio.volume_db=-19
+    impact_audio.bus=&"SFX"
     add_child(impact_audio)
     hide_effect()
 func hide_effect():

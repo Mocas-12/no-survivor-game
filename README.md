@@ -3,12 +3,20 @@
 
 # No Survivor Game
 
-[Play in Browser](https://mocas-12.github.io/no-survivor-game/?v=salvage-20261110) · [简体中文](./README.zh-CN.md) · [日本語](./README.ja-JP.md)
+[Play in Browser](https://mocas-12.github.io/no-survivor-game/?v=hulls-20261230) · [简体中文](./README.zh-CN.md) · [日本語](./README.ja-JP.md)
 
 A three-act sci-fi survivor with modular weapons, branching spacecraft and transforming bosses.
 
 <img src="./screenshots/pulse-beam.gif" width="100%" alt="Controlled in-engine pulse beam presentation" />
 </div>
+
+## Latest · every model rebuilt (2026-12-30)
+
+<img src="./screenshots/hulls-v3-bosses.png" width="100%" alt="Six rebuilt bosses, rendered in engine" />
+
+- Player ships, enemies, bosses, pickups and stations rebuilt with segmented armor, exposed frames, turrets and baked PBR textures.
+- Keyboard and gamepad flight, separate volume sliders, language switch, auto-pause on focus loss, hit feedback.
+- Fixed lost high scores after a win, stacked result panels and overlapping boss HUD text. See [HULLS-V3](./docs/HULLS-V3.md).
 
 ## Current version · salvage builds (2026-11-10)
 
@@ -35,7 +43,7 @@ A three-act sci-fi survivor with modular weapons, branching spacecraft and trans
 
 Desktop: move the mouse to pilot; firing is automatic. Press Space or the burst button at 100 energy. Use the source selector below it to choose the next burst. Mobile: use the left-side virtual joystick and right-side burst button. Esc or Pause opens the menu. Save data and discovery history stay on the device.
 
-The game is exported into `main/docs` with versioned loader, WASM and PCK names to avoid stale game packages. First load downloads roughly 77 MB of game data plus a 40 MB engine; later startup depends on connection and browser caching. The deployed version is identified by [build-info.json](https://mocas-12.github.io/no-survivor-game/build-info.json); GitHub Pages can lag behind a source merge.
+The game is exported into `main/docs` with versioned loader, WASM and PCK names to avoid stale game packages. First load downloads roughly 52 MB of game data plus a 40 MB engine; later startup depends on connection and browser caching. The deployed version is identified by [build-info.json](https://mocas-12.github.io/no-survivor-game/build-info.json); GitHub Pages can lag behind a source merge.
 
 Automated checks cover combat, modules, phase transitions, pause/resume, touch controls and bounded effects. Eight counted suites passed 632 assertions, alongside campaign-UI and smoke checks. Three accelerated invulnerable references completed the campaign; three damage-enabled opening sessions reached their 180-game-second test limit. These are not player-retention or balance results. Browser mouse, emulated touch and WebAudio checks passed, but mobile stress emulation still shows frame drops. Physical-phone heat/performance and the final audio mix require human device testing. Some headless exits retain existing ObjectDB/resource warnings. Screenshots labelled controlled presentations are staged in the actual engine, not proof of natural campaign progression.
 

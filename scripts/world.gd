@@ -47,6 +47,7 @@ var xp_to_next = 5
 var pending_level_ups = 0
 var high_score = 0
 var is_new_record = false
+var record_at_start := 0        # 本局开始时的最高分：胜利后转无尽再阵亡，仍能正确判断新纪录
 
 # 3. 波次与 Boss
 var kill_count = 0
@@ -80,6 +81,9 @@ var magnet_range_mul := 1.0      # 水晶/核心磁吸范围倍率（磁力强�
 var xp_mul := 1.0                # 经验获取倍率（精英学员卡）
 var revive_charges := 0          # 凤凰模块复活的次数
 var muted := false               # 声音开关（存档）
+var music_volume := 0.8          # 音乐 / 音效音量 0..1（存档）
+var sfx_volume := 0.9
+var hurt_overlay: ColorRect
 var reduce_fx := false           # 减少闪光/震屏（存档，光敏友好）
 var performance_limited := DisplayServer.is_touchscreen_available()
 var formation_cd := 12.0         # 编队波次倒计时
@@ -137,28 +141,32 @@ func _ready():
 		$Timer.stop()
 		get_tree().change_scene_to_file.call_deferred("res://scenes/fleet_review.tscn")
 		return
-	if OS.has_feature("web") and bool(JavaScriptBridge.eval("new URLSearchParams(location.search).get('review') === 'assault'",true)):
-		set_process(false)
-		player.set_physics_process(false)
-		$Timer.stop()
-		get_tree().change_scene_to_file.call_deferred("res://scenes/assault_review.tscn")
-		return
-	var hull_preview: bool=OS.has_feature("web") and bool(JavaScriptBridge.eval("new URLSearchParams(location.search).get('hull') === 'blender'",true))
-	preload("res://scripts/branch_visual.gd").use_blender_assault=hull_preview
 	# 预热基础舰与敌人资源；分支舰体按需共享加载。
 	MB.warm_up()
 	if preload("res://scripts/blender_fleet.gd").enabled: print("BLENDER_FLEET_ACTIVE")
+	_setup_audio_buses()
 	# 音效播放器对象池（暂停菜单/开始面板期间音效不中断）
 	for i in 14:
 		var p := AudioStreamPlayer.new()
 		p.process_mode = Node.PROCESS_MODE_ALWAYS
+		p.bus = &"SFX"
 		add_child(p)
 		_sfx_pool.append(p)
 	upgrade_pool = Upgrades.build(self)
+	# 提示横幅放在章节名与机会提示之下，三行文字互不重叠
+	ability_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	ability_label.position = Vector2(276, 178)
+	ability_label.size = Vector2(600, 40)
+	ability_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ability_label.add_theme_font_size_override("font_size", 22)
 
 	# 存档：最高分 + 声音 / 减少闪光设置 + OMEGA 徽章
 	var data := SaveGame.load_data()
 	high_score = int(data.get("high", 0))
+	record_at_start = high_score
+	music_volume = clampf(float(data.get("music_volume", music_volume)), 0.0, 1.0)
+	sfx_volume = clampf(float(data.get("sfx_volume", sfx_volume)), 0.0, 1.0)
+	_apply_volumes()
 	muted = bool(data.get("mute", false))
 	reduce_fx = bool(data.get("reduce_fx", false))
 	AudioServer.set_bus_mute(0, muted)
@@ -217,7 +225,8 @@ func _ready():
 	# 初始即播放且不受暂停影响（桌面端立即可闻）；网页端受浏览器手势限制，点击开始后自动接上
 	bgm_player = AudioStreamPlayer.new()
 	bgm_player.stream = BGM
-	bgm_player.volume_db = -13.0
+	bgm_player.volume_db = -11.0
+	bgm_player.bus = &"Music"
 	bgm_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(bgm_player)
 	bgm_player.finished.connect(func(): bgm_player.play())
@@ -244,12 +253,11 @@ func _ready():
 	add_child(campaign)
 	salvage=preload("res://scripts/salvage_run.gd").new()
 	add_child(salvage)
-	if hull_preview:
-		print("BLENDER_HULL_PREVIEW: assault.glb")
-		# Art preview starts with the prototype skin; weapon rules and the branch choice remain unchanged.
-		preload("res://scripts/branch_visual.gd").decorate(player.model,"assault")
-		player._glow_mat=player.model.get_meta("glow_mat")
-		$UI/StartPanel/Hint.text+="\nBlender · 突击舰原型预览"
+	hurt_overlay=preload("res://scripts/hurt_overlay.gd").new()
+	$UI.add_child(hurt_overlay)
+	$UI.move_child(hurt_overlay,0)
+	hurt_overlay.setup(self)
+	preload("res://scripts/settings_ui.gd").install(self)
 
 func _process(delta):
 	# 多层星空向下滚动（UV 偏移驱动）
@@ -277,9 +285,12 @@ func _unhandled_input(event):
 		if salvage==null and homing_charges > 0 and not dying:
 			_use_homing()
 		return
+	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START:
+		_open_pause()
+		return
 	# Esc 打开暂停（关闭方向由 pause_menu.gd 在暂停状态下处理）
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		if dying or (director and director.choosing) or levelup_panel.visible or start_panel.visible or game_over_panel.visible or victory_panel.visible:
+		if _modal_open():
 			return
 		_open_pause()
 		get_viewport().set_input_as_handled()
@@ -494,6 +505,9 @@ func take_damage(amount, source := "collision"):
 		director.metrics.damage_taken += amount
 		director.metrics["last_damage_source"]=source
 	play_sfx("hit", -2.0, 0.15)
+	if hurt_overlay: hurt_overlay.strike()
+	_shake(3.5 + minf(float(amount), 4.0))
+	player.flash_hit()
 	update_ui()
 	if health <= 0:
 		if revive_charges > 0:
@@ -572,10 +586,7 @@ func update_ui():
 func game_over():
 	director.record_run()
 	# 结算 + 存档（新纪录才覆盖最高分）
-	is_new_record = score > high_score
-	if is_new_record:
-		high_score = score
-	SaveGame.save_data({"high": high_score, "mute": muted, "reduce_fx": reduce_fx})
+	_persist_score()
 	final_score_label.text = I18n.T("final") % [score, level]
 	if is_new_record and score > 0:
 		record_label.text = I18n.T("new_record")
@@ -584,16 +595,41 @@ func game_over():
 	game_over_panel.show()
 	if game_over_panel.has_method("animate_in"):
 		game_over_panel.animate_in()
+	$UI/GameOverPanel/RestartButton.grab_focus()
 	flash_ui(Color(1, 0.25, 0.25), 0.4)
 	_shake(12.0)
 	get_tree().paused = true
 
+# 分数随时可落盘：阵亡、通关、暂停菜单重开/退出都走这里，任何离场方式都不会丢纪录
+func _persist_score():
+	is_new_record = score > record_at_start
+	high_score = maxi(high_score, score)
+	SaveGame.save_data({"high": high_score, "mute": muted, "reduce_fx": reduce_fx})
+
+# 任一会暂停游戏的面板是否打开（面板之间互斥）
+func _modal_open() -> bool:
+	return dying or start_panel.visible or levelup_panel.visible or pause_panel.visible \
+		or game_over_panel.visible or victory_panel.visible or (director and director.choosing) \
+		or (salvage and salvage.panel.visible) or (campaign and campaign.panel.visible)
+
+# 切到别的窗口 / 标签页时自动暂停，避免回来时已经阵亡
+func _notification(what):
+	# 网页端画布失焦只会收到窗口级通知，桌面端用应用级通知，避免工具提示等子窗口误触发
+	var left: bool = what == NOTIFICATION_APPLICATION_FOCUS_OUT or (what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and OS.has_feature("web"))
+	if left and is_node_ready() and not _modal_open() and not get_tree().paused:
+		if campaign and campaign.stress: return
+		_open_pause()
+
 # ✦ 胜利结算：OMEGA 击破演出落定后弹出（战绩回顾 + 徽章 + 无尽/重开选择）
 func _show_victory():
+	# 演出窗口内若正在选进化 / 改装 / 委托，等玩家选完再结算，避免两个面板叠在一起
+	while is_inside_tree() and ((director and director.choosing) or (salvage and salvage.panel.visible) or (campaign and campaign.panel.visible)):
+		await get_tree().process_frame
 	# 若延迟期间玩家已阵亡，让位于败北结算
 	if dying or game_over_panel.visible or not omega_slain:
 		return
 	director.record_run()
+	_persist_score()
 	var mins := int(run_time) / 60
 	var secs := int(run_time) % 60
 	victory_stats_label.text = "%s\n%s · %s\n%s" % [
@@ -607,6 +643,7 @@ func _show_victory():
 	victory_panel.show()
 	if victory_panel.has_method("animate_in"):
 		victory_panel.animate_in()
+	$UI/VictoryPanel/Box/EndlessButton.grab_focus()
 	get_tree().paused = true
 	confetti_burst(player.position, 40, GOLD)
 	play_sfx("levelup", -2.0)
@@ -624,18 +661,41 @@ func _continue_endless():
 # --- 暂停菜单 ---
 
 func _open_pause():
-	if dying or (director and director.choosing) or levelup_panel.visible or start_panel.visible or game_over_panel.visible or victory_panel.visible:
+	if _modal_open():
 		return
 	$TouchUI.reset()
 	pause_button.hide()
 	pause_panel.show()
 	get_tree().paused = true
+	$UI/PausePanel/Box/ResumeButton.grab_focus()
+	director.refresh_hud()
 
 func _close_pause():
 	pause_panel.hide()
 	if not dying:
 		pause_button.show()
 	get_tree().paused = false
+
+func _setup_audio_buses():
+	for bus in [&"Music", &"SFX"]:
+		if AudioServer.get_bus_index(bus) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+			AudioServer.set_bus_send(AudioServer.bus_count - 1, &"Master")
+
+func _apply_volumes():
+	for pair in [[&"Music", music_volume], [&"SFX", sfx_volume]]:
+		var index := AudioServer.get_bus_index(pair[0])
+		AudioServer.set_bus_mute(index, pair[1] <= 0.001)
+		AudioServer.set_bus_volume_db(index, linear_to_db(maxf(pair[1], 0.001)))
+
+func set_volume(kind: String, value: float):
+	if kind == "music": music_volume = value
+	else: sfx_volume = value
+	_apply_volumes()
+
+func save_volumes():
+	SaveGame.save_data({"music_volume": music_volume, "sfx_volume": sfx_volume})
 
 func _on_sound_toggled():
 	muted = not muted
@@ -766,6 +826,7 @@ func _request_web_fullscreen():
 # --- 结算栏按钮的功能代码 ---
 
 func _on_restart_button_pressed():
+	if not start_panel.visible: _persist_score()
 	var data=SaveGame.load_data()
 	SaveGame.save_data({"restart_count":int(data.get("restart_count",0))+1})
 	Engine.time_scale = 1.0
@@ -773,6 +834,7 @@ func _on_restart_button_pressed():
 	get_tree().reload_current_scene()
 
 func _on_quit_button_pressed():
+	if not start_panel.visible: _persist_score()
 	# 网页版浏览器禁止脚本关闭页面，quit() 会卡死引擎——改为刷新回开始界面
 	if OS.has_feature("web"):
 		Engine.time_scale = 1.0

@@ -74,6 +74,7 @@ static func apply(ui: CanvasLayer) -> void:
 			rule.offset_right = 32
 			rule.offset_top = 24
 			rule.offset_bottom = 27
+			rule.visible = not wide   # 选卡面板的标题占用这条线的位置
 			frame.add_child(rule)
 	var start: Control = ui.get_node("StartPanel")
 	var art := TextureRect.new()
@@ -114,6 +115,17 @@ static func apply(ui: CanvasLayer) -> void:
 	hud.add_theme_stylebox_override("panel",style(Color(0.03,0.06,0.1,0.72),Color(0.2,0.32,0.4,0.55)))
 	ui.add_child(hud)
 	ui.move_child(hud,0)
+	# 增益倒计时收成仪表框内的一条细线，不再盖住下方的抢装状态
+	var buff: ProgressBar = ui.get_node("BuffBar")
+	buff.show_percentage = false
+	for part in ["background","fill"]:
+		var slim: StyleBoxFlat = buff.get_theme_stylebox(part).duplicate()
+		slim.content_margin_top = 0
+		slim.content_margin_bottom = 0
+		slim.set_border_width_all(0)
+		buff.add_theme_stylebox_override(part,slim)
+	buff.custom_minimum_size = Vector2.ZERO
+	position_start(buff,152,97,304,102)
 	var choices: HBoxContainer = ui.get_node("LevelUpPanel/Box/Buttons")
 	for i in choices.get_child_count():
 		var card: Button = choices.get_child(i)

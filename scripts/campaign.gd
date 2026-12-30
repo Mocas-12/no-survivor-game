@@ -121,7 +121,7 @@ func _process(_dt: float) -> void:
 		w.health=100000
 		w.max_health=100000
 		w.salvage.add_energy(_dt*30)
-	status.visible=not w.start_panel.visible and not w.levelup_panel.visible and not w.director.choosing and not w.dying and not panel.visible
+	status.visible=(active_event!="" or stress or not w.boss_bar.visible) and not w.pause_panel.visible and not w.start_panel.visible and not w.levelup_panel.visible and not w.director.choosing and not w.dying and not panel.visible
 	if w.dying or w.victory_panel.visible or w.game_over_panel.visible:
 		w.director.overlay_label.hide()
 		update_recap()

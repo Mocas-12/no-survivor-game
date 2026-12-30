@@ -309,18 +309,14 @@ static func _build_aura(w, id: String) -> void:
 		sm.radius = 62.0
 		sm.height = 124.0
 		bubble.mesh = sm
-		var bm := StandardMaterial3D.new()
-		bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		bm.albedo_color = Color(col.r, col.g, col.b, 0.16)
-		bm.emission_enabled = true
-		bm.emission = col
-		bm.emission_energy_multiplier = 1.4
+		var bm := ShaderMaterial.new()
+		bm.shader = preload("res://scripts/energy_shell.gdshader")
+		bm.set_shader_parameter("tint", Color(col.r, col.g, col.b, 0.16))
 		bubble.material_override = bm
 		w._aura.add_child(bubble)
 		var bt := bubble.create_tween().set_loops()
-		bt.tween_property(bm, "albedo_color:a", 0.3, 0.7)
-		bt.tween_property(bm, "albedo_color:a", 0.14, 0.7)
+		bt.tween_property(bm, "shader_parameter/tint:a", 0.26, 0.7)
+		bt.tween_property(bm, "shader_parameter/tint:a", 0.13, 0.7)
 
 # 能力环绕粒子通用构建：环状/球状发射 + 可选轨道旋转
 static func _motes(w, col: Color, amount: int, life: float, ring_radius: float, orbital: float, vel_min: float, vel_max: float, grav: Vector3, smin: float, smax: float, mesh: Mesh = null) -> void:
